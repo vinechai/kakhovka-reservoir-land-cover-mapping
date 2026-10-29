@@ -39,7 +39,8 @@ FIG_DIR = ROOT / "outputs" / "figures"
 
 # which class maps to draw: data/<area>/<METHOD>/ and outputs/tables/<METHOD>_<area>.csv
 METHOD = "baseline"
-METHOD_TITLE = {"baseline": "index baseline", "cnn": "CNN"}
+METHOD_TITLE = {"baseline": "index baseline", "cnn": "CNN", "baseline_v2": "index baseline"}
+METHOD_S2 = {"baseline": "s2", "cnn": "s2", "baseline_v2": "s2_v2"}  # composites behind each
 
 
 def _style(ax):
@@ -53,7 +54,7 @@ def _style(ax):
     ax.set_axisbelow(True)
 
 
-def plot_timeseries(df: pd.DataFrame, area: str):
+def plot_timeseries(df: pd.DataFrame, area: str, place: str = "Velykyi Luh test area"):
     bed = df[df.region == "reservoir_bed"].sort_values("month").copy()
     bed["date"] = pd.to_datetime(bed.month) + pd.Timedelta(days=14)
     classes = ["water", "bare", "sparse_veg", "dense_veg", "snow_ice"]
@@ -97,7 +98,7 @@ def plot_timeseries(df: pd.DataFrame, area: str):
     ax.set_ylabel("km² of reservoir bed", color=INK_2)
     # headroom above the bars holds the legend
     ax.set_ylim(0, bed.area_km2.iloc[0] * 1.28)
-    ax.set_title("Former Kakhovka reservoir bed, Velykyi Luh test area: land cover by month "
+    ax.set_title(f"Former Kakhovka reservoir bed, {place}: land cover by month "
                  f"({METHOD_TITLE[METHOD]})", loc="left", fontsize=12, color=INK)
     ax.legend(loc="upper left", ncol=3, frameon=False, fontsize=9, handlelength=1)
 
@@ -152,7 +153,7 @@ def plot_strip(d: Path, area: str, months: list[str], regions):
     months = [m for m in months if (d / METHOD / f"class_{m}.tif").exists()]
     fig, axes = plt.subplots(2, len(months), figsize=(3.3 * len(months), 6.6), facecolor=SURFACE)
     for i, m in enumerate(months):
-        axes[0, i].imshow(_rgb(d / "s2" / f"s2_{m}.tif"))
+        axes[0, i].imshow(_rgb(d / METHOD_S2[METHOD] / f"s2_{m}.tif"))
         axes[1, i].imshow(_classes(d, m), cmap=CLASS_CMAP, vmin=0, vmax=VMAX, interpolation="nearest")
         _outline(axes[1, i], regions)
         axes[0, i].set_title(m, fontsize=11, color=INK)
@@ -180,7 +181,7 @@ def make_gif(d: Path, area: str, df: pd.DataFrame, regions, step: int = 2):
         a.set_yticks([])
     fig.legend(handles=_legend_handles(), loc="lower center", ncol=5, frameon=False, fontsize=9)
     # downsample for a reasonable gif size
-    im1 = a1.imshow(_rgb(d / "s2" / f"s2_{months[0]}.tif")[::step, ::step])
+    im1 = a1.imshow(_rgb(d / METHOD_S2[METHOD] / f"s2_{months[0]}.tif")[::step, ::step])
     im2 = a2.imshow(_classes(d, months[0])[::step, ::step], cmap=CLASS_CMAP, vmin=0, vmax=VMAX,
                     interpolation="nearest")
     a2.contour(regions[::step, ::step] == 1, levels=[0.5], colors=INK, linewidths=0.5)
@@ -188,7 +189,7 @@ def make_gif(d: Path, area: str, df: pd.DataFrame, regions, step: int = 2):
 
     def frame(i):
         m = months[i]
-        im1.set_data(_rgb(d / "s2" / f"s2_{m}.tif")[::step, ::step])
+        im1.set_data(_rgb(d / METHOD_S2[METHOD] / f"s2_{m}.tif")[::step, ::step])
         im2.set_data(_classes(d, m)[::step, ::step])
         r = bed.loc[m]
         tag = "before collapse" if m < COLLAPSE_DATE[:7] else "after collapse"

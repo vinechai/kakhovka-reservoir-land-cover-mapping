@@ -1,6 +1,7 @@
 # phase 1 for every month: a class map per month and km2 per class, region and month.
 #
 # usage: python scripts/run_baseline.py
+#        python scripts/run_baseline.py --area kakhovka_03 --s2 s2_v2 --out baseline_v2
 
 from __future__ import annotations
 
@@ -20,6 +21,9 @@ from src.stats import class_areas, finish_table, region_names
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--area", default="velykyi_luh", choices=list(AREAS))
+    parser.add_argument("--s2", default="s2", help="composite folder inside data/<area>/")
+    parser.add_argument("--out", default="baseline",
+                        help="class map folder inside data/<area>/, also the table name prefix")
     args = parser.parse_args()
 
     d = area_dir(args.area)
@@ -27,10 +31,10 @@ def main():
         regions = src.read(1)
     names = region_names(d)
 
-    out_dir = d / "baseline"
+    out_dir = d / args.out
     out_dir.mkdir(exist_ok=True)
     rows = []
-    for tif in sorted((d / "s2").glob("s2_*.tif")):
+    for tif in sorted((d / args.s2).glob("s2_*.tif")):
         month = tif.stem.removeprefix("s2_")
         bands, valid, profile = load_bands(tif)
         classes = classify(bands, valid, month)
@@ -46,7 +50,7 @@ def main():
               f"sparse {bed['sparse_veg_km2']:6.1f}  dense {bed['dense_veg_km2']:6.1f}  "
               f"snow/ice {bed['snow_ice_km2']:5.1f}  nodata {bed['nodata_km2']:5.1f} km2")
 
-    out = ROOT / "outputs" / "tables" / f"baseline_{args.area}.csv"
+    out = ROOT / "outputs" / "tables" / f"{args.out}_{args.area}.csv"
     out.parent.mkdir(parents=True, exist_ok=True)
     finish_table(rows).to_csv(out, index=False)
     print(f"saved {out}")

@@ -1,6 +1,7 @@
 # pulls monthly sentinel-2 composites, months already on disk with all bands are skipped.
 #
 # usage: python scripts/pull_s2_composite.py --all
+#        python scripts/pull_s2_composite.py --area kakhovka_03 --months 2024-08 --subdir s2_v2
 
 from __future__ import annotations
 
@@ -12,6 +13,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import ee
 import numpy as np
 import rasterio
 
@@ -66,11 +68,15 @@ def main():
     parser.add_argument("--project", default=GEE_PROJECT)
     parser.add_argument("--cloud-mask", default="auto", choices=["auto", "s2cloudless", "csplus"])
     parser.add_argument("--force", action="store_true")
+    parser.add_argument("--subdir", default="s2", help="output folder inside data/<area>/")
+    parser.add_argument("--deadline", type=int, default=300,
+                        help="seconds before a single earth engine request is given up")
     args = parser.parse_args()
 
     gee.init(args.project)
+    ee.data.setDeadline(args.deadline * 1000)
     area = AREAS[args.area]
-    out_dir = area_dir(area.name) / "s2"
+    out_dir = area_dir(area.name) / args.subdir
     out_dir.mkdir(exist_ok=True)
 
     # per-month pull info (scene counts, which cloud mask) is kept next to the rasters
@@ -93,6 +99,7 @@ def main():
         print(f"  took {time.time() - t0:.0f}s")
 
     print(f"done. failed: {failed or 'none'}")
+    sys.exit(1 if failed else 0)
 
 
 if __name__ == "__main__":
