@@ -71,6 +71,59 @@ SEPARATE_WATER_BODIES = {
 }
 
 
+# the whole reservoir: from just below the dniprohes dam in zaporizhzhia (~47.870 n, 35.087 e,
+# the upstream reservoir north of it is left out) to the former kakhovka dam at nova kakhovka
+# (~46.778 n, 33.372 e, the river below it is left out). west, south, east, north.
+FULL_RESERVOIR_BBOX = (33.375, 46.70, 35.40, 47.865)
+
+# separately dammed lakes in the full reservoir that get a real name (others are numbered).
+# a name is only used if its point lands in a lake that's cut off from the reservoir.
+FULL_SEPARATE_WATER_BODIES = {
+    "bilozerskyi_lyman": (34.39, 47.46),
+    "enerhodar_cooling_pond": (34.552, 47.511),  # cooling pond of the power plants at enerhodar
+}
+
+# the full reservoir split into ~490 km2 tiles (scripts/build_full_reservoir.py), numbered from
+# upstream to the dam. each tile owns the pixels inside its utm box (x0, y0, x1, y1), so totals
+# over tiles count nothing twice. tile 15 was stretched 1.5 km south (515 km2) to take in a
+# 0.6 km2 sliver of reservoir next to the dam that would otherwise have needed a 16th tile.
+FULL_RESERVOIR_TILES = {
+    "kakhovka_01": Area("kakhovka_01", "full reservoir tile 1, near Zaporizhzhia, ~9 km2 of bed", (34.85137, 47.64668, 35.11995, 47.87508)),
+    "kakhovka_02": Area("kakhovka_02", "full reservoir tile 2, near Zaporizhzhia, ~60 km2 of bed", (35.11087, 47.64161, 35.38049, 47.87057)),
+    "kakhovka_03": Area("kakhovka_03", "full reservoir tile 3, near Vasylivka, ~307 km2 of bed", (35.1019, 47.41775, 35.3703, 47.64668)),
+    "kakhovka_04": Area("kakhovka_04", "full reservoir tile 4, near Dniprorudne, ~325 km2 of bed", (34.8435, 47.42278, 35.11087, 47.65116)),
+    "kakhovka_05": Area("kakhovka_05", "full reservoir tile 5, near Dniprorudne, ~37 km2 of bed", (34.83572, 47.19888, 35.1019, 47.42723)),
+    "kakhovka_06": Area("kakhovka_06", "full reservoir tile 6, near Enerhodar, ~189 km2 of bed", (34.58504, 47.42723, 34.85137, 47.65506)),
+    "kakhovka_07": Area("kakhovka_07", "full reservoir tile 7, near Nikopol, ~193 km2 of bed", (34.32654, 47.4311, 34.59181, 47.65837)),
+    "kakhovka_08": Area("kakhovka_08", "full reservoir tile 8, near Nikopol, ~281 km2 of bed", (34.06799, 47.43438, 34.3322, 47.66109)),
+    "kakhovka_09": Area("kakhovka_09", "full reservoir tile 9, near Velyka Lepetykha, ~146 km2 of bed", (33.80942, 47.43708, 34.07256, 47.66322)),
+    "kakhovka_10": Area("kakhovka_10", "full reservoir tile 10, near Kamianka-Dniprovska, ~45 km2 of bed", (34.06349, 47.21038, 34.32654, 47.43708)),
+    "kakhovka_11": Area("kakhovka_11", "full reservoir tile 11, near Velyka Lepetykha, ~142 km2 of bed", (33.806, 47.21306, 34.06799, 47.4392)),
+    "kakhovka_12": Area("kakhovka_12", "full reservoir tile 12, near Velyka Lepetykha, ~91 km2 of bed", (33.80262, 46.98904, 34.06349, 47.21516)),
+    "kakhovka_13": Area("kakhovka_13", "full reservoir tile 13, near Hornostaivka, ~106 km2 of bed", (33.54619, 46.99112, 33.806, 47.21669)),
+    "kakhovka_14": Area("kakhovka_14", "full reservoir tile 14, near Hornostaivka, ~112 km2 of bed", (33.54392, 46.76707, 33.80262, 46.99263)),
+    "kakhovka_15": Area("kakhovka_15", "full reservoir tile 15, near Beryslav and the dam, ~61 km2 of bed", (33.28846, 46.75507, 33.54619, 46.99357)),
+}
+TILE_UTM_BOXES = {
+    "kakhovka_01": (639030, 5279190, 658530, 5304090),
+    "kakhovka_02": (658530, 5279190, 678030, 5304090),
+    "kakhovka_03": (658530, 5254290, 678030, 5279190),
+    "kakhovka_04": (639030, 5254290, 658530, 5279190),
+    "kakhovka_05": (639030, 5229390, 658530, 5254290),
+    "kakhovka_06": (619530, 5254290, 639030, 5279190),
+    "kakhovka_07": (600030, 5254290, 619530, 5279190),
+    "kakhovka_08": (580530, 5254290, 600030, 5279190),
+    "kakhovka_09": (561030, 5254290, 580530, 5279190),
+    "kakhovka_10": (580530, 5229390, 600030, 5254290),
+    "kakhovka_11": (561030, 5229390, 580530, 5254290),
+    "kakhovka_12": (561030, 5204490, 580530, 5229390),
+    "kakhovka_13": (541530, 5204490, 561030, 5229390),
+    "kakhovka_14": (541530, 5179590, 561030, 5204490),
+    "kakhovka_15": (522030, 5178090, 541530, 5204490),
+}
+AREAS.update(FULL_RESERVOIR_TILES)
+
+
 def area_dir(area: str) -> Path:
     d = DATA_DIR / area
     d.mkdir(parents=True, exist_ok=True)
