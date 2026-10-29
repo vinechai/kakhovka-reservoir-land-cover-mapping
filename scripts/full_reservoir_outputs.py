@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -31,6 +32,7 @@ METHOD, S2 = "baseline_v2", "s2_v2"
 TABLES = ROOT / "outputs" / "tables"
 MOSAIC_DIR = DATA_DIR / "kakhovka_full" / "mosaic_50m"
 STEP = 5  # 10 m -> 50 m
+OUTSIDE = 255  # class code for pixels outside the jrc footprint, drawn blank
 KM2 = ["water", "bare", "sparse_veg", "dense_veg", "snow_ice", "nodata"]
 X0 = min(b[0] for b in TILE_UTM_BOXES.values())
 Y0 = min(b[1] for b in TILE_UTM_BOXES.values())
@@ -46,7 +48,9 @@ def aggregate() -> pd.DataFrame:
         if f.exists():
             parts.append(pd.read_csv(f, dtype={"month": str}).assign(tile=tile))
     df = pd.concat(parts)
-    expected = df.groupby("region").tile.nunique()
+    # how many tiles hold each region, from the region files, so a missing tile table shows up
+    expected = pd.Series([f["properties"]["name"] for t in TILE_UTM_BOXES for f in json.loads(
+        (DATA_DIR / t / "regions.geojson").read_text())["features"]]).value_counts()
     cols = ["area_km2"] + [f"{c}_km2" for c in KM2]
     tot = df.groupby(["month", "region"])[cols].sum().reset_index()
     n = df.groupby(["month", "region"]).tile.nunique().rename("n_tiles").reset_index()
@@ -62,7 +66,8 @@ def august_tables(df: pd.DataFrame, tot: pd.DataFrame):
     months = ["2023-05", "2023-08", "2024-08", "2025-08", "2026-08"]
     bed = tot[(tot.region == "reservoir_bed") & tot.month.isin(months)].set_index("month")
     lines = ["# full reservoir, phase 1 (index thresholds), km² of reservoir bed", "",
-             f"bed area: {bed.area_km2.iloc[0]:.0f} km², 15 tiles", "",
+             f"bed area: {bed.area_km2.iloc[0]:.0f} km², {bed.n_tiles.max()} of "
+             f"{len(TILE_UTM_BOXES)} tiles", "",
              "| month | water | bare | sparse | dense | snow/ice | no data | tiles |",
              "|---|---|---|---|---|---|---|---|"]
     for m, r in bed.iterrows():
@@ -115,15 +120,21 @@ def mosaic(month: str):
         z = np.load(cache)
         return z["rgb"], z["classes"]
     rgb = np.full((3, H, W), 255, dtype="uint8")
-    classes = np.zeros((H, W), dtype="uint8")
+    classes = np.full((H, W), OUTSIDE, dtype="uint8")
+    n = 0
     for tile, box in TILE_UTM_BOXES.items():
         d = DATA_DIR / tile
         cf, sf = d / METHOD / f"class_{month}.tif", d / S2 / f"s2_{month}.tif"
         if not (cf.exists() and sf.exists()):
             continue
+        n += 1
         with rasterio.open(cf) as src:
-            c = src.read(1, window=from_bounds(*box, src.transform))
-        _paste(classes, _block_mode(c, STEP, 6), box)
+            c = _block_mode(src.read(1, window=from_bounds(*box, src.transform)), STEP, 6)
+        # classes only inside the jrc footprint: at this scale farmland around it hides the shape
+        with rasterio.open(d / "regions.tif") as src:
+            inside = _block_mode((src.read(1, window=from_bounds(*box, src.transform)) > 0)
+                                 .astype("uint8"), STEP, 2)
+        _paste(classes, np.where(inside == 1, c, OUTSIDE), box)
         with rasterio.open(sf) as src:
             idx = {n: i + 1 for i, n in enumerate(src.descriptions)}
             win = from_bounds(*box, src.transform)
@@ -132,9 +143,14 @@ def mosaic(month: str):
         img = (np.clip(np.stack(bands) / 0.25, 0, 1) ** (1 / 1.4) * 255).astype("uint8")
         _paste(rgb, img, box)
     rgb = rgb.transpose(1, 2, 0)
-    MOSAIC_DIR.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(cache, rgb=rgb, classes=classes)
+    if n == len(TILE_UTM_BOXES):  # don't cache a partial mosaic
+        MOSAIC_DIR.mkdir(parents=True, exist_ok=True)
+        np.savez_compressed(cache, rgb=rgb, classes=classes)
     return rgb, classes
+
+
+def _show(classes: np.ndarray) -> np.ma.MaskedArray:
+    return np.ma.masked_equal(classes, OUTSIDE)
 
 
 def bed_outline() -> np.ndarray:
@@ -152,7 +168,7 @@ def strip(months: list[str], bed: np.ndarray):
     for i, m in enumerate(months):
         rgb, classes = mosaic(m)
         axes[0, i].imshow(rgb)
-        axes[1, i].imshow(classes, cmap=pl.CLASS_CMAP, vmin=0, vmax=pl.VMAX, interpolation="nearest")
+        axes[1, i].imshow(_show(classes), cmap=pl.CLASS_CMAP, vmin=0, vmax=pl.VMAX, interpolation="nearest")
         axes[1, i].contour(bed, levels=[0.5], colors=pl.INK, linewidths=0.3)
         axes[0, i].set_title(m, fontsize=12, color=pl.INK)
         for a in axes[:, i]:
@@ -163,7 +179,7 @@ def strip(months: list[str], bed: np.ndarray):
                  "(bottom), black line = reservoir bed, 50 m", fontsize=12, color=pl.INK)
     fig.tight_layout(rect=(0, 0.05, 1, 0.96))
     out = pl.FIG_DIR / f"{METHOD}_strip_full_reservoir.png"
-    fig.savefig(out, dpi=70, facecolor=pl.SURFACE)
+    fig.savefig(out, dpi=110, facecolor=pl.SURFACE)
     plt.close(fig)
     print(f"saved {out}")
 
@@ -177,7 +193,7 @@ def gif(tot: pd.DataFrame, bed: np.ndarray, step: int = 2):
         a.set_yticks([])
     rgb, classes = mosaic(months[0])
     im1 = a1.imshow(rgb[::step, ::step])
-    im2 = a2.imshow(classes[::step, ::step], cmap=pl.CLASS_CMAP, vmin=0, vmax=pl.VMAX,
+    im2 = a2.imshow(_show(classes[::step, ::step]), cmap=pl.CLASS_CMAP, vmin=0, vmax=pl.VMAX,
                     interpolation="nearest")
     a2.contour(bed[::step, ::step], levels=[0.5], colors=pl.INK, linewidths=0.3)
     fig.legend(handles=pl._legend_handles(), loc="lower center", ncol=6, frameon=False, fontsize=9)
@@ -187,7 +203,7 @@ def gif(tot: pd.DataFrame, bed: np.ndarray, step: int = 2):
         m = months[i]
         rgb, classes = mosaic(m)
         im1.set_data(rgb[::step, ::step])
-        im2.set_data(classes[::step, ::step])
+        im2.set_data(_show(classes[::step, ::step]))
         tag = "before collapse" if m < COLLAPSE_DATE[:7] else "after collapse"
         if m in b.index:
             r = b.loc[m]
