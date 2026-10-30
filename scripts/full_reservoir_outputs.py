@@ -57,7 +57,9 @@ def aggregate() -> pd.DataFrame:
     tot = tot.merge(n, on=["month", "region"])
     tot["complete"] = tot.n_tiles == tot.region.map(expected)
     tot["post_collapse"] = tot.month >= COLLAPSE_DATE[:7]
-    tot["usable"] = (tot.snow_ice_km2 + tot.nodata_km2) / tot.area_km2 < MAX_HIDDEN_FRACTION
+    # a month missing tiles (no scenes at all) is drawn faded like a cloudy one
+    tot["usable"] = tot.complete & ((tot.snow_ice_km2 + tot.nodata_km2) / tot.area_km2
+                                    < MAX_HIDDEN_FRACTION)
     tot.round(3).to_csv(TABLES / f"{METHOD}_full_reservoir.csv", index=False)
     return df, tot
 
@@ -209,7 +211,8 @@ def gif(tot: pd.DataFrame, bed: np.ndarray, step: int = 2):
             r = b.loc[m]
             title.set_text(f"{m} ({tag})   whole reservoir bed: water {r.water_km2:.0f}, bare "
                            f"{r.bare_km2:.0f}, sparse {r.sparse_veg_km2:.0f}, dense "
-                           f"{r.dense_veg_km2:.0f} km²")
+                           f"{r.dense_veg_km2:.0f} km²"
+                           + ("" if r.complete else f" (only {r.n_tiles} of {len(TILE_UTM_BOXES)} tiles)"))
         return im1, im2, title
 
     fig.tight_layout(rect=(0, 0.06, 1, 0.94))
