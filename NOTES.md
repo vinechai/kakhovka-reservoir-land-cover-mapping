@@ -176,3 +176,173 @@ water and dense vegetation as % of each tile's bed, august:
      (leaky dams, evaporation) or a vegetation edge being read as land.
   4. the 2024-12 gap: could be filled from the last days of november or from sentinel-1 radar if
      that month matters.
+
+---
+
+# round 2 (2026-10-31): hygiene, water split, lake check, dynamic world, web prep, tests
+
+same rules: branch scale-full-reservoir, nothing pushed, nothing under data/ deleted, earth
+engine only for the dynamic world pull (task 4), one request at a time.
+
+## r2.1 git hygiene
+
+- ignored: `/data/`, `.venv/`, `*.tif` (except the explorer's slim copies in `explorer_data/`,
+  on purpose), `*.pth`/`*.pt`, `mlflow.db`, `mlartifacts/`, `outputs/logs/`, caches. checked
+  with `git check-ignore` and `git status --ignored`.
+- biggest file ever committed: 8.1 MB (`outputs/figures/baseline_animation_velykyi_luh.gif`).
+  whole history 113 MB. nothing near github's 100 MB limit.
+- credential scan, working tree and all 13 commits (api keys, tokens, `AIza…`, `ghp_…`,
+  private keys, service accounts, client secrets, passwords, `.env` files): nothing found.
+  all 13 commits are by Vitlaii <nechaivi@gmail.com>.
+- one finding: the earth engine project id `buildings-damage` is hardcoded in
+  `src/config.py` (`GEE_PROJECT`) and has been in history since the first commit (08ca190),
+  so it's already public on github. a project id is not a credential (earth engine still needs
+  your own login), but if you'd rather not show it: read it from an env var with a
+  `.env.example`, and note the old value stays in history (history not rewritten, as asked).
+
+## r2.2 water remaining, split three ways
+
+- (a) dnipro channel below dniprohes = water on the bed in tiles 01-02 (from the dniprohes dam
+  down to where the reservoir widens, ~47.64 n). (b) separately dammed water = lyman, cooling
+  pond, separate_water_3 and other ponds, water + ice. (c) rest of the bed = water on the bed in
+  tiles 03-15. all from the existing class maps and regions (per-tile tables).
+- note: (c) still includes the restored dnipro channel further downstream. it isn't split out
+  because there's no line in the data between "river" and "leftover reservoir water" there.
+- outputs: `outputs/tables/baseline_v2_water_split.csv` (monthly), split added to
+  `baseline_v2_full_reservoir_august.md`, chart
+  `outputs/figures/baseline_v2_water_split_full_reservoir.png`
+- august values, km² (no august composite in 2019, 2020, 2022, the month list has july there):
+
+  | month | (a) dnipro below dniprohes | (b) separate lakes and ponds | (c) rest of bed | total |
+  |---|---|---|---|---|
+  | 2021-08 | 63 | 29 | 2030 | 2122 |
+  | 2023-08 | 28 | 28 | 355 | 411 |
+  | 2024-08 | 23 | 25 | 187 | 236 |
+  | 2025-08 | 24 | 23 | 130 | 177 |
+  | 2026-08 | 24 | 20 | 139 | 183 |
+
+- so of the 183 km² of "water remaining" in august 2026, 24 is the river reach below
+  dniprohes and 20 is separate lakes. water actually left on the drained bed: 139 km².
+- the spikes to ~1000 km² in spring 2024 are spring high water on the dnipro flooding the bed.
+
+## r2.3 lake contact sheets
+
+- `outputs/figures/baseline_v2_contact_bilozerskyi_lyman.png` and
+  `..._contact_enerhodar_cooling_pond.png` (`scripts/lake_contact_sheet.py`): august 2021,
+  2023, 2024, 2025, 2026, 10 m true colour, phase 1 water outline (orange) and jrc lake outline
+  (white dashed).
+- lyman: the shrinking is real. a pale band of dry shore appears along the whole edge in 2025
+  and is wider in 2026. of the 3.6 km² not called water in 2026-08, all but 0.01 km² touches the
+  shore. in 2025 there's also 0.17 km² of green patches inside the lake (algae bloom read as
+  vegetation).
+- cooling pond: also real, a dry rim appears from 2024 on. but in 2025-26 green patches in the
+  middle of the pond (algae / floating plants) are read as vegetation: 0.15 km² in 2025, 0.92
+  km² in 2026 of the 2.4 km² "not water". so the real loss in 2026 is ~1.5 km², not 2.5.
+  this is the same algae problem mndwi was chosen to handle; it holds for most of the pond but
+  not for the thickest patches.
+
+## r2.4 second opinion: google dynamic world, august 2025
+
+this is a second opinion, not ground truth. dynamic world is another model (a cnn trained on
+hand-labelled sentinel-2 tiles), so agreement means the two maps tell the same story, not that
+either is right. the 300 hand-labelled test points in velykyi_luh are still the only accuracy
+measure.
+
+- pulled with the existing `scripts/pull_dynamic_world.py` (most common label per pixel over
+  the month), one tile at a time: 15 requests, 20 to 27 s each, ~6 min, no failures. august
+  2025 has 22-24 dynamic world scenes on most tiles but only 5-7 on tiles 03-05, so the
+  dynamic world map is noisier there. compared with `scripts/compare_dw_full.py`, full report in
+  `outputs/tables/dynamic_world_full_reservoir.md`.
+- crosswalk: water = water, bare = bare, our sparse + dense vegetation = dw trees, grass,
+  shrub_and_scrub, flooded_vegetation, crops. our sparse/dense split (how green) and dw's
+  trees/grass/shrub (what plant) don't line up, so they only meet at "vegetation". snow/ice and
+  dw "built" left out (30.5 km²: embankments, the nuclear plant's edge of the cooling pond).
+- agreement over 2106 km² scored: 90.9% (cohen's kappa 0.74). bed 91.0%, separate lakes and
+  ponds 88.5%. per tile 83% (tile 01, small and mostly river edge) to 96%.
+- confusion matrix, km² (rows phase 1, columns dynamic world):
+
+  | phase 1 | water | bare | vegetation |
+  |---|---|---|---|
+  | water | 176.0 | 0.0 | 0.7 |
+  | bare | 29.0 | 136.8 | 124.9 |
+  | vegetation | 27.8 | 8.4 | 1602.9 |
+
+- where they disagree:
+  - our "bare" is the weak spot: dw agrees with only 47% of it. 125 km² of it dw calls
+    vegetation (mostly shrub_and_scrub and crops): dry, thin plant cover in late summer whose
+    ndvi falls under 0.3. the other direction is clean: of what dw calls bare, we call 94% bare.
+    so phase 1 likely overstates bare and understates sparse cover in august.
+  - water: when we say water, dw agrees 99.6%. but dw finds 233 km² of water vs our 177: 29 km²
+    of our bare and 28 km² of our vegetation. those are wet mud and shallow edges, and channels
+    with plants on the surface (dw "flooded_vegetation" is folded into vegetation, so these are
+    pixels dw really calls open water). phase 1's mndwi > 0 cut is conservative on shallow,
+    muddy water. dw water is higher in every tile.
+  - dense vegetation: dw calls 73% of it trees. that fits the young willow and poplar forest
+    reported on the bed, and it's a split phase 1 can't make.
+  - dw calls 13-26% of our bare and sparse pixels "crops". there may be some farming on the
+    bed, but more likely it's dw's guess for regular, patchy plant cover, so treat it with care.
+
+## r2.5 published reservoir areas vs our 2,106 km² footprint
+
+| source | figure | vs ours |
+|---|---|---|
+| wikipedia, encyclopedia of ukraine: area at normal water level | 2,155 km² | ours 2.3% smaller |
+| oreshchenko (ukrainian hydrometeorological institute, 2023), sentinel-2: before the breach | 2,061 km² | ours 2.2% larger |
+| lviv polytechnic study, landsat 8-9 30 m: water on 14 nov 2022 | 2,099.5 km² | ours 0.3% larger |
+
+- ours is the jrc pixels with water >= 50% of 1984-2021, connected to the main body (lyman,
+  cooling pond and other separate lakes not counted). it sits inside the published range, and
+  the 2,155 figure is the area at full design level, which the reservoir didn't always reach.
+- after the collapse, same definitions as close as we can get (our bed water, monthly
+  composite vs their single dates):
+  - landsat study: 256.7 km² on 6 sep 2023, ours 249 km² in 2023-09 (bed incl. river reach)
+  - landsat study: 868.5 km² on 9 apr 2024, ours 889 km² in 2024-04 (spring high water)
+  - oreshchenko gives 123.7 km² for the river channel itself (~6% of the reservoir)
+- one paper (earthdoc 2023) gives 1.63 km² of water in sep 2023. it disagrees with every other
+  source and with the images, probably a different definition, so it isn't used.
+
+sources:
+- https://en.wikipedia.org/wiki/Kakhovka_Reservoir
+- https://www.encyclopediaofukraine.com/pages%5CK%5CA%5CKakhovkaReservoir.htm
+- https://uhmi.org.ua/conf/conference_of_young_scientists_2023/ua/book_of_abstracts_ua/Draining_of_the_Kahovka_water_reservoi_caused_by_the_russian_blowing_of_the_hydroelectric_plant_dam.html
+- https://ena.lpnu.ua/handle/ntb/118529
+- https://www.earthdoc.org/content/papers/10.3997/2214-4609.2023520170
+
+## r2.6 web overlays
+
+- `outputs/web/classes_<month>.png` for 12 months (2021-07, 2023-05, -06, -07, -08, -10,
+  2024-04, -08, 2025-04, -08, 2026-04, -08) and `outputs/web/overlays.json` (lat/lon bounds,
+  palette, class names, month list). `scripts/export_web_overlays.py`, 46 s.
+- stitched from the 10 m tile maps, classes only inside the jrc footprint (transparent outside),
+  reprojected to web mercator at 25 m (~17 m on the ground) so a leaflet `imageOverlay` with
+  the json bounds lines up without any extra projection step. 8-bit palette pngs.
+- 11.3 MB in total (0.2 to 1.4 MB each), 9316 x 7600 px. checked: the lyman and the cooling pond
+  centres fall on water pixels, a point in nikopol falls outside the footprint.
+
+## r2.7 tests and ci
+
+- new `tests/test_full_outputs.py`: tile boxes sit on the 10 m grid inside their downloads and
+  are whole 50 m mosaic pixels, boxes don't overlap and their areas add up, mosaic size and
+  paste position, the web stitcher puts two fake tiles in the right place and keeps the
+  footprint mask, and the water split counts lake ice as water but bed snow not.
+- added to `tests/test_index_classifier.py`: snow season edges (march and november are winter,
+  october and april aren't), dark winter water stays water, output keeps the image shape. the
+  synthetic pixel and snow rule tests were already there.
+- 60 tests pass (11 new). none of them reads `data/`, so they run on github without the data.
+- `.github/workflows/tests.yml` already existed (pytest on every push and pull request, no earth
+  engine, no secrets), so it was left as it is.
+
+## round 2 summary
+
+- finished: all 7 tasks. nothing pushed, nothing under `data/` deleted or changed (new files
+  only: `data/kakhovka_XX/dynamic_world/dw_2025-08.tif`, 15 x ~5 MB), earth engine used only for
+  the dynamic world pull, one request at a time.
+- failed: nothing. the springer article on the reservoir (doi 10.1007/s42452-025-07404-4) is
+  behind a login, so it isn't in the comparison.
+- runtimes: dynamic world pull ~6 min, comparison 40 s, web export 46 s, outputs rebuild 1.5 min,
+  tests 6 s.
+- check first:
+  1. phase 1 "bare" in late summer: dw says ~40% of it is thin vegetation. worth a few hand labels
+     on bare pixels in august to see who's right before quoting the bare area.
+  2. the gee project id in `src/config.py` (see r2.1), if it matters to you.
+  3. shallow and muddy water: phase 1 likely undercounts water by 30-50 km² against dw.
