@@ -335,7 +335,7 @@ sources:
 ## round 2 summary
 
 - finished: all 7 tasks. nothing pushed, nothing under `data/` deleted or changed (new files
-  only: `data/kakhovka_XX/dynamic_world/dw_2025-08.tif`, 15 x ~5 MB), earth engine used only for
+  only: `data/kakhovka_XX/dynamic_world/dw_2025-08.tif`, 15 files, ~3 MB in total), earth engine used only for
   the dynamic world pull, one request at a time.
 - failed: nothing. the springer article on the reservoir (doi 10.1007/s42452-025-07404-4) is
   behind a login, so it isn't in the comparison.
