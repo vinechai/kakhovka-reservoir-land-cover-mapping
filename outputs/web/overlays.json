@@ -1,0 +1,66 @@
+{
+ "description": "phase 1 (index threshold) land cover classes, whole former kakhovka reservoir, inside the jrc footprint (water >= 50% of 1984-2021)",
+ "crs": "EPSG:3857 pixels; bounds are lat/lon for a leaflet image overlay",
+ "bounds": [
+  [
+   46.732591,
+   33.28846
+  ],
+  [
+   47.889763,
+   35.380637
+  ]
+ ],
+ "size_px": [
+  9316,
+  7600
+ ],
+ "pixel_m_mercator": 25,
+ "classes": {
+  "0": {
+   "name": "nodata",
+   "label": "No clear view",
+   "color": "#d9d9d6"
+  },
+  "1": {
+   "name": "water",
+   "label": "Water",
+   "color": "#2a78d6"
+  },
+  "2": {
+   "name": "bare",
+   "label": "Bare sediment / sand",
+   "color": "#eda100"
+  },
+  "3": {
+   "name": "sparse_veg",
+   "label": "Sparse vegetation",
+   "color": "#1baf7a"
+  },
+  "4": {
+   "name": "snow_ice",
+   "label": "Snow / ice",
+   "color": "#4a3aa7"
+  },
+  "5": {
+   "name": "dense_veg",
+   "label": "Dense vegetation",
+   "color": "#008300"
+  }
+ },
+ "transparent_index": 255,
+ "months": {
+  "2021-07": "classes_2021-07.png",
+  "2023-05": "classes_2023-05.png",
+  "2023-06": "classes_2023-06.png",
+  "2023-07": "classes_2023-07.png",
+  "2023-08": "classes_2023-08.png",
+  "2023-10": "classes_2023-10.png",
+  "2024-04": "classes_2024-04.png",
+  "2024-08": "classes_2024-08.png",
+  "2025-04": "classes_2025-04.png",
+  "2025-08": "classes_2025-08.png",
+  "2026-04": "classes_2026-04.png",
+  "2026-08": "classes_2026-08.png"
+ }
+}
