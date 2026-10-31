@@ -94,3 +94,26 @@ def test_load_bands_reads_by_name_not_position(tmp_path):
     assert bands["B12"][0, 0] == pytest.approx(0.07)
     assert "clear_count" not in bands
     assert valid.all()
+
+
+@pytest.mark.parametrize("month, expected", [
+    ("2025-03", SNOW_ICE),  # first and last winter months are inclusive
+    ("2025-11", SNOW_ICE),
+    ("2025-10", BARE),
+    ("2026-04", BARE),
+])
+def test_snow_season_edges(month, expected):
+    px = pixel(green=0.60, red=0.58, nir=0.55, swir1=0.08)
+    assert classify(px, VALID, month)[0, 0] == expected
+
+
+def test_dark_winter_water_stays_water():
+    # the snow rule needs a bright pixel: open water in january is still water
+    px = pixel(green=0.06, red=0.03, nir=0.02, swir1=0.01)
+    assert classify(px, VALID, "2026-01")[0, 0] == WATER
+
+
+def test_classify_keeps_the_image_shape():
+    px = {b: np.full((3, 4), v[0, 0]) for b, v in pixel(green=0.06, nir=0.02, swir1=0.01).items()}
+    out = classify(px, np.ones((3, 4), bool), "2024-07")
+    assert out.shape == (3, 4) and out.dtype == np.uint8 and (out == WATER).all()
