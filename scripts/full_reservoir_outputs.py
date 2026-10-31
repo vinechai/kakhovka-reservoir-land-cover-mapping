@@ -29,6 +29,12 @@ from src.config import ALL_MONTHS, COLLAPSE_DATE, DATA_DIR, ROOT, TILE_UTM_BOXES
 from src.stats import MAX_HIDDEN_FRACTION
 
 METHOD, S2 = "baseline_v2", "s2_v2"
+# tiles 01-02 hold the dnipro from the dniprohes dam down to where the reservoir widens (~47.64 n):
+# their "bed" is the river channel, so their water is river, not water left in the reservoir
+RIVER_TILES = ("kakhovka_01", "kakhovka_02")
+SPLIT = {"river_below_dniprohes": ("Dnipro channel below Dniprohes (tiles 01-02)", "#eb6834"),
+         "separate_bodies": ("Separately dammed lakes and ponds", "#1baf7a"),
+         "rest_of_bed": ("Rest of the reservoir bed", "#2a78d6")}
 TABLES = ROOT / "outputs" / "tables"
 MOSAIC_DIR = DATA_DIR / "kakhovka_full" / "mosaic_50m"
 STEP = 5  # 10 m -> 50 m
@@ -64,7 +70,7 @@ def aggregate() -> pd.DataFrame:
     return df, tot
 
 
-def august_tables(df: pd.DataFrame, tot: pd.DataFrame):
+def august_tables(df: pd.DataFrame, tot: pd.DataFrame, split: pd.DataFrame):
     months = ["2023-05", "2023-08", "2024-08", "2025-08", "2026-08"]
     bed = tot[(tot.region == "reservoir_bed") & tot.month.isin(months)].set_index("month")
     lines = ["# full reservoir, phase 1 (index thresholds), km² of reservoir bed", "",
@@ -84,6 +90,13 @@ def august_tables(df: pd.DataFrame, tot: pd.DataFrame):
         vals = [f"{g.loc[m, 'water_km2'] + g.loc[m, 'snow_ice_km2']:.1f}" if m in g.index else ""
                 for m in months]
         lines.append(f"| {reg} ({g.area_km2.iloc[0]:.1f} km²) | " + " | ".join(vals) + " |")
+    s = split[split.month.isin(months)].set_index("month")
+    lines += ["", "water remaining, split, km² (lakes and ponds incl. ice):", "",
+              "| month | dnipro below dniprohes (tiles 01-02) | separately dammed lakes and ponds | "
+              "rest of the bed | total |", "|---|---|---|---|---|"]
+    for m, r in s.iterrows():
+        lines.append(f"| {m} | {r.river_below_dniprohes:.0f} | {r.separate_bodies:.0f} | "
+                     f"{r.rest_of_bed:.0f} | {r.total:.0f} |")
     (TABLES / f"{METHOD}_full_reservoir_august.md").write_text("\n".join(lines), encoding="utf-8")
 
     # per tile: share of each tile's bed in each class, to compare stretches of the reservoir
@@ -95,6 +108,60 @@ def august_tables(df: pd.DataFrame, tot: pd.DataFrame):
     t.to_csv(TABLES / f"{METHOD}_tiles_august.csv", index=False)
     print("\n".join(lines))
     return t
+
+
+def water_split(df: pd.DataFrame, tot: pd.DataFrame) -> pd.DataFrame:
+    """water remaining split three ways, km² per month. lakes and ponds count ice as water
+    (a frozen lake is still a lake), the bed counts open water only, as in the main table."""
+    bed = df[df.region == "reservoir_bed"]
+    river = bed[bed.tile.isin(RIVER_TILES)].groupby("month").water_km2.sum()
+    rest = bed[~bed.tile.isin(RIVER_TILES)].groupby("month").water_km2.sum()
+    other = df[df.region != "reservoir_bed"]
+    sep = (other.water_km2 + other.snow_ice_km2).groupby(other.month).sum()
+    b = tot[tot.region == "reservoir_bed"].set_index("month")
+    out = pd.DataFrame({"river_below_dniprohes": river, "separate_bodies": sep,
+                        "rest_of_bed": rest}).fillna(0)
+    out["total"] = out.sum(axis=1)
+    out["complete"], out["usable"] = b.complete, b.usable
+    out = out.round(2).rename_axis("month").reset_index()
+    out.to_csv(TABLES / f"{METHOD}_water_split.csv", index=False)
+    return out
+
+
+def plot_water_split(split: pd.DataFrame):
+    """after the collapse only: before it the whole bed is water and dwarfs the rest."""
+    d = split[split.month >= COLLAPSE_DATE[:7]].copy()
+    d["date"] = pd.to_datetime(d.month) + pd.Timedelta(days=14)
+    fig, ax = plt.subplots(figsize=(12, 5.2), facecolor=pl.SURFACE)
+    alpha = np.where(d.usable, 1.0, 0.3)
+    bottom = np.zeros(len(d))
+    for key, (label, color) in SPLIT.items():
+        bars = ax.bar(d.date, d[key], bottom=bottom, width=24, color=color,
+                      edgecolor=pl.SURFACE, linewidth=1, label=label)
+        for bar, a in zip(bars, alpha):
+            bar.set_alpha(a)
+        bottom += d[key].to_numpy()
+    # direct labels on the last month, pushed apart when segments are thin
+    last, y, prev = d.iloc[-1], 0.0, -1e9
+    gap = 0.045 * d.total.max()
+    for key in SPLIT:
+        at = max(y + last[key] / 2, prev + gap)
+        ax.annotate(f"{last[key]:.0f} km²", (last.date, at), xytext=(16, 0),
+                    textcoords="offset points", va="center", fontsize=9, color=pl.INK)
+        y, prev = y + last[key], at
+    pl._style(ax)
+    ax.set_ylabel("water km²", color=pl.INK_2)
+    fig.suptitle("Water remaining after the collapse, whole former Kakhovka reservoir "
+                 "(index baseline)", x=0.01, ha="left", fontsize=12, color=pl.INK)
+    ax.set_title(f"Before the collapse: ~{split.total.iloc[0]:.0f} km² of water. Faded months: "
+                 "mostly cloud/snow, or tiles missing (2024-12)", loc="left", fontsize=9,
+                 color=pl.INK_2)
+    ax.legend(loc="upper right", frameon=False, fontsize=9)
+    fig.tight_layout()
+    out = pl.FIG_DIR / f"{METHOD}_water_split_full_reservoir.png"
+    fig.savefig(out, dpi=120, facecolor=pl.SURFACE)
+    plt.close(fig)
+    print(f"saved {out}")
 
 
 def _block_mode(a: np.ndarray, k: int, n_codes: int) -> np.ndarray:
@@ -230,7 +297,9 @@ def main():
     args = ap.parse_args()
     pl.METHOD = METHOD
     df, tot = aggregate()
-    august_tables(df, tot)
+    split = water_split(df, tot)
+    august_tables(df, tot, split)
+    plot_water_split(split)
     pl.plot_timeseries(tot, "full_reservoir", place="whole reservoir (15 tiles)")
     bed = bed_outline()
     strip(args.strip_months, bed)

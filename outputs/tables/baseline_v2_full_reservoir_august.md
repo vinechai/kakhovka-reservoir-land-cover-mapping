@@ -18,3 +18,13 @@ other regions, water km² (open or frozen):
 | enerhodar_cooling_pond (8.9 km²) | 8.7 | 8.7 | 8.2 | 7.8 | 6.4 |
 | other_water (6.3 km²) | 4.9 | 4.5 | 2.7 | 2.6 | 2.5 |
 | separate_water_3 (1.7 km²) | 0.9 | 0.9 | 0.4 | 0.2 | 0.1 |
+
+water remaining, split, km² (lakes and ponds incl. ice):
+
+| month | dnipro below dniprohes (tiles 01-02) | separately dammed lakes and ponds | rest of the bed | total |
+|---|---|---|---|---|
+| 2023-05 | 68 | 29 | 2032 | 2128 |
+| 2023-08 | 28 | 28 | 355 | 411 |
+| 2024-08 | 23 | 25 | 187 | 236 |
+| 2025-08 | 24 | 23 | 130 | 177 |
+| 2026-08 | 24 | 20 | 139 | 183 |
