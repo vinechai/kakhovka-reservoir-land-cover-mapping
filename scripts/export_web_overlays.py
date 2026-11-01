@@ -1,7 +1,8 @@
 # phase 1 class maps for the whole reservoir as small palette pngs for a web map: 12 key months,
 # stitched from the 15 tiles at 10 m, classes inside the jrc footprint only (transparent outside),
 # reprojected to web mercator so a leaflet image overlay with plain lat/lon bounds lines up.
-# writes outputs/web/classes_<month>.png and outputs/web/overlays.json.
+# writes outputs/web/classes_<month>.png, a half-size copy classes_<month>_half.png (phones often
+# can't load textures wider than 4096 or 8192 px) and outputs/web/overlays.json.
 #
 # usage: python scripts/export_web_overlays.py
 
@@ -72,19 +73,20 @@ def main():
     east, south = west + dw * RES, north - dh * RES
     to_ll = Transformer.from_crs("EPSG:3857", "EPSG:4326", always_xy=True)
     (lon0, lat0), (lon1, lat1) = to_ll.transform(west, south), to_ll.transform(east, north)
-    files, total = {}, 0
+    files, half_files, total = {}, {}, 0
     for m in MONTHS:
         merc = np.full((dh, dw), OUTSIDE, dtype="uint8")
         reproject(stitch(m), merc, src_transform=src_tf, src_crs=CRS, dst_transform=dst_tf,
                   dst_crs="EPSG:3857", resampling=Resampling.nearest, src_nodata=OUTSIDE,
                   dst_nodata=OUTSIDE)
-        img = Image.fromarray(merc, mode="P")
-        img.putpalette(palette())
-        f = OUT / f"classes_{m}.png"
-        img.save(f, optimize=True, transparency=OUTSIDE)
-        files[m] = f.name
-        total += f.stat().st_size
-        print(f"{f.name}: {f.stat().st_size / 1e6:.1f} MB")
+        for arr, suffix, store in ((merc, "", files), (merc[::2, ::2], "_half", half_files)):
+            img = Image.fromarray(np.ascontiguousarray(arr), mode="P")
+            img.putpalette(palette())
+            f = OUT / f"classes_{m}{suffix}.png"
+            img.save(f, optimize=True, transparency=OUTSIDE)
+            store[m] = f.name
+            total += f.stat().st_size
+            print(f"{f.name}: {f.stat().st_size / 1e6:.1f} MB")
     meta = {
         "description": "phase 1 (index threshold) land cover classes, whole former kakhovka "
                        "reservoir, inside the jrc footprint (water >= 50% of 1984-2021)",
@@ -95,6 +97,7 @@ def main():
                     for code, (n, col) in CODES.items()},
         "transparent_index": OUTSIDE,
         "months": files,
+        "months_half": half_files, "size_px_half": [(dw + 1) // 2, (dh + 1) // 2],
     }
     (OUT / "overlays.json").write_text(json.dumps(meta, indent=1), encoding="utf-8")
     print(f"total {total / 1e6:.1f} MB, {dw} x {dh} px, bounds {meta['bounds']}")

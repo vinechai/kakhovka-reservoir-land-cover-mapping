@@ -93,6 +93,14 @@ photo_date = cached_date(float(p.lon), float(p.lat))
 nav[3].markdown(f"### Point {pid} · what was here in **August 2025**? · high-res photo from "
                 f"{photo_date or 'unknown date'}")
 
+# esri's photo is older than august 2025 at most points, and from before the collapse at ~1 in 4
+if photo_date and photo_date < "2023-06-06":
+    st.warning(f"The high-res photo is from {photo_date}, before the dam collapse: it shows the "
+               "lake, not August 2025. Use the Sentinel-2 chip, or pick can't tell.")
+elif photo_date and photo_date < "2024-07-01":
+    st.info(f"The high-res photo is from {photo_date}, the first year after the collapse. Plants "
+            "may have grown a lot since; check it against the Sentinel-2 chip.")
+
 left, mid, right = st.columns([1, 1.5, 1])
 with left:
     st.image(enlarge_and_mark(cached_chip(p.tile, int(p.row), int(p.col))),

@@ -62,5 +62,23 @@
   "2025-08": "classes_2025-08.png",
   "2026-04": "classes_2026-04.png",
   "2026-08": "classes_2026-08.png"
- }
+ },
+ "months_half": {
+  "2021-07": "classes_2021-07_half.png",
+  "2023-05": "classes_2023-05_half.png",
+  "2023-06": "classes_2023-06_half.png",
+  "2023-07": "classes_2023-07_half.png",
+  "2023-08": "classes_2023-08_half.png",
+  "2023-10": "classes_2023-10_half.png",
+  "2024-04": "classes_2024-04_half.png",
+  "2024-08": "classes_2024-08_half.png",
+  "2025-04": "classes_2025-04_half.png",
+  "2025-08": "classes_2025-08_half.png",
+  "2026-04": "classes_2026-04_half.png",
+  "2026-08": "classes_2026-08_half.png"
+ },
+ "size_px_half": [
+  4658,
+  3800
+ ]
 }

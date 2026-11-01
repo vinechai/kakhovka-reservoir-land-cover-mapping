@@ -1,0 +1,327 @@
+<!doctype html>
+<!--
+  draft scrollytelling page for the former kakhovka reservoir. not deployed.
+  every number comes from outputs/tables/ (phase 1 on sentinel-2). facts from outside the
+  project are marked [verify] and need a source before this goes anywhere.
+  run locally from this folder:  python -m http.server 8000  then open http://localhost:8000
+  (fetch() of overlays.json doesn't work from file://)
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kakhovka After the Dam</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css">
+<style>
+  :root {
+    --surface: #fcfcfb; --card: rgba(252, 252, 251, 0.94); --ink: #0b0b0b; --ink-2: #52514e;
+    --line: #e4e3df; --accent: #2a78d6; --verify-bg: #fff3c4; --verify-ink: #6b4d00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --surface: #1a1a19; --card: rgba(26, 26, 25, 0.92); --ink: #f0efec; --ink-2: #c3c2b7;
+      --line: #3a3a37; --accent: #3987e5; --verify-bg: #4a3b00; --verify-ink: #ffe08a;
+    }
+  }
+  :root[data-theme="dark"] {
+    --surface: #1a1a19; --card: rgba(26, 26, 25, 0.92); --ink: #f0efec; --ink-2: #c3c2b7;
+    --line: #3a3a37; --accent: #3987e5; --verify-bg: #4a3b00; --verify-ink: #ffe08a;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body { background: var(--surface); color: var(--ink);
+         font: 17px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { max-width: 680px; margin: 0 auto; padding: 56px 16px 24px; }
+  header h1 { font-size: clamp(28px, 5vw, 42px); line-height: 1.15; margin: 0 0 12px; }
+  header p { color: var(--ink-2); margin: 0 0 8px; }
+  .draft { display: inline-block; font-size: 13px; padding: 2px 8px; border-radius: 4px;
+           background: var(--verify-bg); color: var(--verify-ink); margin-bottom: 16px; }
+  .verify { background: var(--verify-bg); color: var(--verify-ink); border-radius: 3px;
+            padding: 0 4px; font-size: 0.85em; white-space: nowrap; }
+
+  #story { position: relative; }
+  #map-wrap { position: sticky; top: 0; height: 100vh; width: 100%; z-index: 0; }
+  #map { position: absolute; inset: 0; }
+  #steps { position: relative; z-index: 1; margin-top: -100vh; padding: 0 16px; }
+  .step { min-height: 100vh; display: flex; align-items: center; pointer-events: none; }
+  .card { pointer-events: auto; max-width: 420px; background: var(--card); color: var(--ink);
+          border: 1px solid var(--line); border-radius: 8px; padding: 20px 22px;
+          box-shadow: 0 2px 12px rgba(0, 0, 0, 0.15); opacity: 0.55; transition: opacity 0.3s; }
+  .step.is-active .card { opacity: 1; }
+  .card h2 { font-size: 21px; margin: 0 0 4px; }
+  .card .when { color: var(--ink-2); font-size: 14px; margin: 0 0 10px; }
+  .card p { margin: 0 0 10px; }
+  .card p:last-child { margin-bottom: 0; }
+  .stat { font-variant-numeric: tabular-nums; font-weight: 600; }
+  .card table { border-collapse: collapse; font-size: 14px; width: 100%; margin: 6px 0 10px;
+                font-variant-numeric: tabular-nums; }
+  .card td, .card th { border-bottom: 1px solid var(--line); padding: 3px 6px 3px 0;
+                       text-align: left; }
+  .card td:not(:first-child), .card th:not(:first-child) { text-align: right; }
+
+  #legend { position: absolute; right: 12px; bottom: 28px; z-index: 2; background: var(--card);
+            border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px;
+            font-size: 13px; color: var(--ink); }
+  #legend .row { display: flex; align-items: center; gap: 6px; margin: 2px 0; }
+  #legend .sw { width: 12px; height: 12px; border-radius: 2px; flex: none; }
+  #month { font-weight: 600; margin-bottom: 4px; font-variant-numeric: tabular-nums; }
+  #msg { position: absolute; top: 12px; left: 50%; transform: translateX(-50%); z-index: 3;
+         background: var(--verify-bg); color: var(--verify-ink); padding: 6px 12px;
+         border-radius: 6px; font-size: 14px; display: none; max-width: calc(100% - 32px); }
+
+  footer { max-width: 680px; margin: 0 auto; padding: 40px 16px 64px; color: var(--ink-2);
+           font-size: 14px; }
+  @media (min-width: 900px) {
+    .step { padding-left: 4vw; }
+    .card { max-width: 400px; }
+  }
+  /* windows high contrast: keep the legend colours (they match the map), outline the flags */
+  @media (forced-colors: active) {
+    #legend .sw { forced-color-adjust: none; }
+    .verify, .draft { border: 1px solid CanvasText; }
+  }
+  @media (max-width: 600px) {
+    body { font-size: 16px; }
+    .step { align-items: flex-end; padding-bottom: 18vh; }
+    .card { padding: 16px; }
+    #legend { bottom: auto; top: 12px; right: 8px; font-size: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <span class="draft">Draft, not published. Yellow [verify] marks need a source.</span>
+  <h1>After the dam: three years on the bed of the Kakhovka reservoir</h1>
+  <p>On 6 June 2023 the Kakhovka dam on the Dnipro was destroyed <span class="verify">[verify]</span>
+     and the reservoir behind it drained within days. This page follows what grew on the
+     2,106 km² of former lake bed, month by month, from free Sentinel-2 satellite images.</p>
+  <p>Scroll down. The map shows a simple pixel classification: water, bare ground, sparse and
+     dense vegetation.</p>
+</header>
+
+<section id="story">
+  <div id="map-wrap">
+    <div id="map" role="img" aria-label="Map of the former Kakhovka reservoir with land cover classes"></div>
+    <div id="legend" aria-live="polite"><div id="month">&nbsp;</div></div>
+    <div id="msg"></div>
+  </div>
+
+  <div id="steps">
+    <div class="step" data-step="before">
+      <div class="card">
+        <h2>1. A lake 2,100 km² large</h2>
+        <p class="when">July 2021</p>
+        <p>Before the collapse the reservoir stretched from Zaporizhzhia to Nova Kakhovka,
+           about 240 km <span class="verify">[verify]</span>. In May 2023, a month before the dam
+           broke, <span class="stat">2,100 km²</span> of the 2,106 km² outline was water.</p>
+        <p>Built in 1956 <span class="verify">[verify]</span>, it flooded Velykyi Luh, a large
+           floodplain of meadows and willow woods <span class="verify">[verify]</span>.</p>
+      </div>
+    </div>
+
+    <div class="step" data-step="breach">
+      <div class="card">
+        <h2>2. The breach</h2>
+        <p class="when">June 2023</p>
+        <p>The dam at Nova Kakhovka was destroyed in the early hours of 6 June 2023
+           <span class="verify">[verify]</span>. The June composite already shows only
+           <span class="stat">840 km²</span> of water left, and <span class="stat">1,250 km²</span>
+           of freshly exposed mud and sand.</p>
+        <p>The June picture mixes days before and after the breach, so it shows the lake
+           half-way through draining.</p>
+      </div>
+    </div>
+
+    <div class="step" data-step="drained">
+      <div class="card">
+        <h2>3. A drained bed</h2>
+        <p class="when">July 2023</p>
+        <p>One month later the lake is gone. Water is down to <span class="stat">359 km²</span>,
+           mostly the old Dnipro channel finding its way back, and
+           <span class="stat">1,705 km²</span> is bare sediment.</p>
+      </div>
+    </div>
+
+    <div class="step" data-step="green">
+      <div class="card">
+        <h2>4. The first green</h2>
+        <p class="when">August 2023</p>
+        <p>Plants come fast. Two months after the breach, <span class="stat">263 km²</span> is
+           sparse and <span class="stat">177 km²</span> dense vegetation, growing on bare mud
+           that had been under water for decades <span class="verify">[verify: seed bank
+           and willow seed explanation]</span>.</p>
+        <table aria-label="Reservoir bed, August of each year, km²">
+          <tr><th>August</th><th>water</th><th>bare</th><th>sparse</th><th>dense</th></tr>
+          <tr><td>2023</td><td>383</td><td>1,282</td><td>263</td><td>177</td></tr>
+          <tr><td>2024</td><td>210</td><td>484</td><td>247</td><td>1,164</td></tr>
+          <tr><td>2025</td><td>154</td><td>301</td><td>325</td><td>1,326</td></tr>
+          <tr><td>2026</td><td>163</td><td>206</td><td>236</td><td>1,500</td></tr>
+        </table>
+      </div>
+    </div>
+
+    <div class="step" data-step="forest">
+      <div class="card">
+        <h2>5. A young forest</h2>
+        <p class="when">August 2026</p>
+        <p>Three summers on, <span class="stat">1,500 km²</span> (71%) of the old bed is dense
+           vegetation. Google's Dynamic World map, made by a different model, calls
+           <span class="stat">73%</span> of it trees: willow and poplar thickets
+           <span class="verify">[verify: field reports of species]</span>.</p>
+        <p>This view is the Velykyi Luh area between Nikopol and Kamianka-Dniprovska.</p>
+      </div>
+    </div>
+
+    <div class="step" data-step="lyman">
+      <div class="card">
+        <h2>6. The lyman as a control</h2>
+        <p class="when">August 2026</p>
+        <p>Bilozerskyi Lyman sits inside the old reservoir outline but is held back by its own
+           dam <span class="verify">[verify]</span>, so it didn't drain in 2023. It is counted
+           separately, not as reservoir water.</p>
+        <p>Its water stayed at <span class="stat">14.2 km²</span> through August 2024, then fell
+           to <span class="stat">12.4</span> (2025) and <span class="stat">10.6 km²</span> (2026).
+           The satellite images show a widening dry rim, so the lake is shrinking now too.</p>
+        <p>Of the <span class="stat">183 km²</span> of water in August 2026,
+           <span class="stat">24</span> is the river just below the Dniprohes dam,
+           <span class="stat">20</span> is separate lakes like this one, and
+           <span class="stat">139</span> is on the drained bed.</p>
+      </div>
+    </div>
+
+    <div class="step" data-step="method">
+      <div class="card">
+        <h2>7. How this was made, and what to trust</h2>
+        <p class="when">August 2025, the month checked against another map</p>
+        <p>Each month is a cloud-free median of Sentinel-2 images. Every 10 m pixel is classed by
+           two indices: MNDWI above 0 is water, NDVI 0.3 to 0.5 is sparse and 0.5 or more is
+           dense vegetation, the rest is bare.</p>
+        <p>On 297 hand-labelled test points in one area the method is right
+           <span class="stat">76%</span> of the time. Over the whole reservoir it agrees with
+           Google Dynamic World on <span class="stat">90.9%</span> of the bed (water, bare,
+           vegetation).</p>
+        <p>Caveats: thin dry vegetation in late summer is often called bare (Dynamic World
+           agrees with only 47% of our bare). Shallow muddy water is missed (Dynamic World finds
+           233 km² of water, we find 177). Winter months under snow are left out.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <p>Data: Copernicus Sentinel-2 via Google Earth Engine; reservoir outline from the JRC Global
+     Surface Water dataset; comparison map Google Dynamic World. Basemap: Esri World Imagery.
+     Code and all tables: the kakhovka-reservoir-land-cover-mapping repository.</p>
+</footer>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script src="https://unpkg.com/scrollama@3.2.0/build/scrollama.min.js"></script>
+<script>
+// chapters: which month's class map to show and where the camera goes
+const CHAPTERS = {
+  before:  { month: "2021-07", center: [34.33, 47.30], zoom: 7.9 },
+  breach:  { month: "2023-06", center: [33.45, 46.82], zoom: 10.2 },
+  drained: { month: "2023-07", center: [34.33, 47.30], zoom: 7.9 },
+  green:   { month: "2023-08", center: [35.02, 47.48], zoom: 9.6 },
+  forest:  { month: "2026-08", center: [34.30, 47.49], zoom: 10.4 },
+  lyman:   { month: "2026-08", center: [34.39, 47.46], zoom: 12.6 },
+  method:  { month: "2025-08", center: [34.33, 47.30], zoom: 7.9 },
+};
+const small = window.matchMedia("(max-width: 600px)").matches;
+const zoomFor = (z) => (small ? z - 0.9 : z);  // narrow screens need to see a bit more
+// keep the subject out from under the text card: left of the map on desktop, bottom on phones
+const PADDING = small ? { top: 0, bottom: 260, left: 0, right: 0 }
+                      : { top: 0, bottom: 0, left: 480, right: 0 };
+
+const msg = (t) => { const m = document.getElementById("msg"); m.textContent = t; m.style.display = "block"; };
+
+function maxTexture() {
+  try {
+    const gl = document.createElement("canvas").getContext("webgl");
+    return gl ? gl.getParameter(gl.MAX_TEXTURE_SIZE) : 4096;
+  } catch (e) { return 4096; }
+}
+
+async function start() {
+  let meta;
+  try {
+    meta = await (await fetch("overlays.json")).json();
+  } catch (e) {
+    msg("Could not load overlays.json. Serve this folder over http (python -m http.server).");
+    return;
+  }
+  // the full-size pngs are wider than many phones can hold as one texture
+  const useHalf = maxTexture() < meta.size_px[0] && meta.months_half;
+  const files = useHalf ? meta.months_half : meta.months;
+  const [[s, w], [n, e]] = meta.bounds;
+  const coords = [[w, n], [e, n], [e, s], [w, s]];
+
+  const legend = document.getElementById("legend");
+  ["1", "2", "3", "5", "4", "0"].forEach((code) => {
+    const c = meta.classes[code];
+    const row = document.createElement("div");
+    row.className = "row";
+    row.innerHTML = `<span class="sw" style="background:${c.color}"></span>${c.label}`;
+    legend.appendChild(row);
+  });
+
+  const first = CHAPTERS.before;
+  const map = new maplibregl.Map({
+    container: "map",
+    center: first.center,
+    zoom: zoomFor(first.zoom),
+    padding: PADDING,
+    interactive: false,
+    attributionControl: { compact: true },
+    style: {
+      version: 8,
+      sources: {
+        esri: {
+          type: "raster", tileSize: 256, maxzoom: 19,
+          tiles: ["https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"],
+          attribution: "Imagery © Esri, Maxar, Earthstar Geographics",
+        },
+        classes: { type: "image", url: files[first.month], coordinates: coords },
+      },
+      layers: [
+        { id: "esri", type: "raster", source: "esri" },
+        { id: "classes", type: "raster", source: "classes",
+          paint: { "raster-opacity": 0.85, "raster-resampling": "nearest", "raster-fade-duration": 0 } },
+      ],
+    },
+  });
+  map.on("error", (e) => console.warn(e && e.error));
+
+  // warm the browser cache so chapter changes don't flash
+  Object.values(CHAPTERS).forEach((c) => { const i = new Image(); i.src = files[c.month]; });
+
+  let current = null;
+  function show(step) {
+    const c = CHAPTERS[step];
+    if (!c || step === current) return;
+    current = step;
+    document.getElementById("month").textContent = c.month;
+    const src = map.getSource("classes");
+    if (src) src.updateImage({ url: files[c.month], coordinates: coords });
+    map.flyTo({ center: c.center, zoom: zoomFor(c.zoom), padding: PADDING, duration: 2200,
+                essential: true });
+  }
+  document.getElementById("month").textContent = first.month;
+
+  map.on("load", () => {
+    scrollama().setup({ step: ".step", offset: small ? 0.75 : 0.55 })
+      .onStepEnter(({ element }) => {
+        document.querySelectorAll(".step").forEach((s) => s.classList.remove("is-active"));
+        element.classList.add("is-active");
+        show(element.dataset.step);
+      });
+    // index.html#lyman opens at that chapter
+    const target = document.querySelector(`.step[data-step="${location.hash.slice(1)}"]`);
+    if (target) target.scrollIntoView({ block: "center" });
+  });
+}
+start();
+</script>
+</body>
+</html>
