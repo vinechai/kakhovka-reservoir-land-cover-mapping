@@ -1,138 +1,126 @@
 # kakhovka reservoir: land cover after the dam collapse
 
-month by month land cover map of the former kakhovka reservoir bed, from free sentinel-2 imagery. the dam was destroyed on 6 june 2023, the reservoir drained within days, and the old lake bed has been turning green since. before the dam was built in 1956 this area was velykyi luh, a large floodplain of meadows and willow woods ([science](https://www.science.org/content/article/ukrainian-scientists-tally-grave-environmental-consequences-kakhovka-dam-disaster)).
+the kakhovka dam on the dnipro was destroyed on 6 june 2023 and the reservoir behind it drained within days. this project maps what happened to the old lake bed every month since, from free sentinel-2 imagery: how much is still water, how much is bare sediment, and how fast it is turning green. before the dam was built in 1956 this area was velykyi luh, a large floodplain of meadows and willow woods ([science](https://www.science.org/content/article/ukrainian-scientists-tally-grave-environmental-consequences-kakhovka-dam-disaster)).
 
-two methods are compared: simple index thresholds (no learning) and a cnn trained on my own hand labels.
+live explorer (velykyi luh test area): https://kakhovka-reservoir-land-cover-mapping.streamlit.app/
 
-live explorer: https://kakhovka-reservoir-land-cover-mapping.streamlit.app/
+## question
 
-## stack
+what covers the 2,106 km² of former reservoir bed each month after the collapse, and how much of the water that is left is really leftover reservoir water?
 
-python, google earth engine, rasterio, pytorch, mlflow, streamlit, pytest, github actions
+## data
 
-## what it does
-
-- pulls 48 monthly cloud-free sentinel-2 composites (2019-2026) for a 468 km² test area through earth engine
-- takes the pre-collapse reservoir outline from jrc global surface water (278 km² of old lake bed in the test area)
-- phase 1: classifies every pixel with index thresholds (mndwi for water, ndvi for vegetation)
-- hand labelling: a streamlit app to label points on high-res imagery, 180 training and 300 test points
-- phase 2: trains a small cnn on confident phase 1 pixels plus the hand labels, 8 variants tracked in mlflow
-- maps both methods for every month and compares them, plus google dynamic world as an outside reference
-
-## classes
-
-water, bare (sand, mud), sparse vegetation, dense vegetation, snow/ice. vegetation is split by how much of the pixel is covered with plants, not by type. i tried labelling willow vs grass vs reeds first, but the young vegetation (1-2 m) can't be told apart from above, and gedi lidar can't measure heights below ~3 m either.
+- sentinel-2 surface reflectance, monthly median composites through google earth engine: 48 months (9 before the collapse, 2019 to may 2023, as the full-lake reference, then every month from june 2023 to august 2026), 10 bands including red-edge, clouds masked with s2cloudless and cloud score+ as a fallback
+- reservoir outline from jrc global surface water: pixels that were water at least 50% of the time in 1984-2021 and connected to the main water body. separately dammed lakes inside the old outline (bilozerskyi lyman, the enerhodar cooling pond) and small ponds are kept as their own regions, so they don't count as reservoir water
+- the reservoir is split into 15 tiles of ~490 km² on a 10 m utm grid. each tile owns its own box, so totals add up with no double counting
+- december 2024 has no sentinel-2 scenes at all over 4 of the tiles, so that month is incomplete and drawn faded
 
 ## phase 1: index thresholds
 
-water = mndwi > 0, dense = ndvi >= 0.5, sparse = ndvi 0.3-0.5, bare = the rest, snow only in winter. mndwi instead of ndwi because algae-rich water fools ndwi. the cut-offs were checked against the training labels and barely move when re-tuned in cross-validation.
+no learning, one rule per pixel:
 
-## phase 2: cnn
+- water: mndwi > 0 (mndwi instead of ndwi because algae-rich water fools ndwi)
+- dense vegetation: ndvi >= 0.5
+- sparse vegetation: ndvi 0.3 to 0.5
+- bare: everything else
+- snow/ice: bright and "wet" pixels (nir > 0.11 and green > 0.10) in november to march only. in summer the same signature is a pale wet shoreline, so it stays bare
 
-- fully convolutional network, 5 layers of 3x3 convolutions, each pixel sees an 11x11 pixel (110 m) neighbourhood
-- input: 10 bands, ndvi, mndwi, month of year, and the same layers for the 2 previous months
-- labels: ~43k pixels where phase 1 is very sure (clear water, clear sand, clearly dense) plus 179 hand labels, which are the only examples of sparse vegetation
-- no weak labels within 300 m of any hand labelled or test point, so the model can't memorise them
-- 8 variants compared with 4-fold cross-validation on the training labels (phase 1 re-tuned inside each fold the same way), the best one then graded once on the test set
-
-cross-validation on the 179 training labels:
-
-| variant | accuracy | macro f1 |
-|---|---|---|
-| phase 1 (index thresholds) | 0.80 | 0.78 |
-| cnn, base (23 px view) | 0.79 | 0.74 |
-| cnn, no hand labels | 0.74 | 0.61 |
-| cnn, 11 px view | 0.79 | 0.76 |
-| cnn, 11 px view + 2 previous months (final) | 0.80 | 0.78 |
-
-full table with all 8 runs: `outputs/tables/experiments_velykyi_luh.md`.
-
-without hand labels the cnn never predicts sparse vegetation at all. a smaller view worked better, sparse cover comes in small patches and a wide view averages them away.
-
-## test set
-
-300 separate hand labelled points, never used for training or for choosing a model (297 used, 3 marked "can't tell"):
-
-| | accuracy | macro f1 | f1 water | f1 bare | f1 sparse | f1 dense |
-|---|---|---|---|---|---|---|
-| phase 1 (index thresholds) | 0.76 | 0.76 | 0.86 | 0.75 | 0.53 | 0.88 |
-| cnn | 0.74 | 0.70 | 0.83 | 0.76 | 0.35 | 0.85 |
-
-on the test set the simple thresholds win. accuracy is about the same, but the cnn misses most of the sparse vegetation (it calls it bare or dense), so its macro f1 is lower (bootstrap 95% interval for cnn minus phase 1: -0.11 to -0.01). in cross-validation the two looked tied, the gap shows up only on fresh points, probably because the cnn was picked as the best of 8 variants on the same training labels. with ~30 examples of sparse cover the cnn can't learn that class better than one ndvi range does. the cnn still gives cleaner, less noisy maps.
-
-full report: `outputs/tables/evaluation_test.md`.
+the cut-offs were checked against hand labels in the test area and barely move when re-tuned in cross-validation.
 
 ## results
 
-old reservoir bed (278 km²), phase 1 maps since they did best on the test set, km²:
+whole reservoir bed (2,106 km²), august of each year, km²:
 
 | | water | bare | sparse | dense |
 |---|---|---|---|---|
-| may 2023 (before) | 277 | 1 | 0 | 0 |
-| aug 2023 | 51 | 172 | 35 | 21 |
-| aug 2024 | 23 | 70 | 33 | 152 |
-| aug 2025 | 19 | 39 | 39 | 181 |
-| aug 2026 | 20 | 26 | 22 | 211 |
+| may 2023 (before) | 2100 | 5 | 1 | 1 |
+| aug 2023 | 383 | 1282 | 263 | 177 |
+| aug 2024 | 210 | 484 | 247 | 1164 |
+| aug 2025 | 154 | 301 | 325 | 1326 |
+| aug 2026 | 163 | 206 | 236 | 1500 |
 
-within three summers about three quarters of the old lake bed is covered with dense vegetation.
+water remaining, split into the river reach right below the dniprohes dam (tiles 01-02, where the old bed is the dnipro channel itself), separately dammed lakes and ponds (open water and ice), and the rest of the bed, km²:
 
-![timeseries](outputs/figures/compare_timeseries_velykyi_luh.png)
-![maps](outputs/figures/compare_maps_velykyi_luh.png)
+| | dnipro below dniprohes | separate lakes and ponds | rest of the bed | total |
+|---|---|---|---|---|
+| may 2023 (before) | 68 | 29 | 2032 | 2128 |
+| aug 2023 | 28 | 28 | 355 | 411 |
+| aug 2024 | 23 | 25 | 187 | 236 |
+| aug 2025 | 24 | 23 | 130 | 177 |
+| aug 2026 | 24 | 20 | 139 | 183 |
 
-- both methods agree on water and dense vegetation, they disagree a lot on sparse vegetation (cnn 0-63 km², thresholds 3-146 km²), so that number is the least reliable one
-- areas estimated directly from the 191 test points labelled for aug 2024 (stratified estimator, 95% interval): water 31 km² (25-38), bare 74 (62-86), sparse 29 (20-38), dense 144 (133-155). both maps fall inside these intervals except water, which both undercount (23-25 km²), probably partly because a monthly composite misses short-lived shallow water that the high-res photo shows
-- google dynamic world calls most of the bed "crops" in 2024 and 196 km² "trees" in 2026, a global model struggles with such a new landscape
-- bilozerskyi lyman, a separately dammed lake inside the old reservoir outline, is kept out of the stats
+- three summers after the collapse, 1,500 of 2,106 km² (71%) is dense vegetation
+- of the 183 km² of water in august 2026, 139 km² is on the drained bed. "rest of the bed" still includes the restored dnipro channel further downstream, there is no line in the data between river and leftover reservoir water there
+- the wide middle of the reservoir dried almost completely, the narrow parts at both ends keep more water (`outputs/tables/baseline_v2_tiles_august.csv`)
+- bilozerskyi lyman went from 14.2 to 10.6 km² of water (august 2023 to 2026) and the cooling pond from 8.7 to 6.4 km². the contact sheets show a real dry rim on both, but part of the cooling pond's loss is algae read as vegetation
 
-## apps
+![timeseries](outputs/figures/baseline_v2_timeseries_full_reservoir.png)
+![water split](outputs/figures/baseline_v2_water_split_full_reservoir.png)
+![maps](outputs/figures/baseline_v2_strip_full_reservoir.png)
 
-explorer: pick a month and compare phase 1 and the cnn on top of the sentinel-2 image of that month.
+## validation
 
-![explorer](outputs/figures/explorer_app.png)
+hand labels (test area only, 297 points labelled on high-res imagery, never used to tune anything): phase 1 accuracy 0.758, macro f1 0.755. f1 per class: water 0.86, bare 0.75, sparse 0.53, dense 0.88 (`outputs/tables/evaluation_test.md`).
 
-labelling: each point shows sentinel-2 cut-outs, the high-res photo with the pixel outlined and the point's ndvi / mndwi over time. the phase 1 answer is hidden so the labels stay independent.
+google dynamic world, august 2025, whole footprint. a second opinion from another model, not ground truth (`outputs/tables/dynamic_world_full_reservoir.md`):
 
-![labelling](outputs/figures/labeling_app.png)
+- 90.9% agreement on water / bare / vegetation (cohen's kappa 0.74)
+- when phase 1 says water, dynamic world agrees 99.6% of the time. when phase 1 says bare, only 47%
+- dynamic world calls 73% of our dense vegetation trees
 
-## still to do
+published areas (`outputs/tables/published_comparison.md`):
 
-- more hand labels of sparse vegetation, the weakest class for both methods
-- scale up to the whole reservoir (~2 150 km²)
+| | published km² | ours km² |
+|---|---|---|
+| area at normal water level ([wikipedia](https://en.wikipedia.org/wiki/Kakhovka_Reservoir)) | 2155 | 2106 |
+| before the breach, sentinel-2 ([uhmi](https://uhmi.org.ua/conf/conference_of_young_scientists_2023/ua/book_of_abstracts_ua/Draining_of_the_Kahovka_water_reservoi_caused_by_the_russian_blowing_of_the_hydroelectric_plant_dam.html)) | 2061 | 2106 |
+| water on 6 sep 2023, landsat ([lviv polytechnic](https://ena.lpnu.ua/handle/ntb/118529)) | 256.7 | 249.2 |
+| water on 9 apr 2024, landsat (same study) | 868.5 | 888.9 |
+
+## limitations
+
+- bare is the weakest class. dynamic world calls 125 km² of our august 2025 "bare" vegetation, mostly thin dry scrub whose ndvi drops under 0.3 in late summer. on the hand labels, 24 of 111 bare points were mapped as sparse and 16 of 52 sparse points as bare
+- winter: snow and low sun hide the ground. 5 of the 39 post-collapse months are mostly snow or cloud (or missing tiles) and are drawn faded. snow on land and ice on water look the same, so winter water on the bed isn't counted
+- shallow water: mndwi > 0 misses muddy and plant-filled shallow water. dynamic world finds 233 km² of water in august 2025 against our 177, and the hand labels in the test area estimate 31.1 km² of water (95% interval 24.6-37.6) where the map has 23.1
+- vegetation is split by how green a pixel is, not by plant type. young willow, reeds and grass (1-2 m) look alike from above
+
+## future work: phase 2
+
+a small cnn (5 conv layers, 110 m view, 3 months of input) was trained in the test area on confident phase 1 pixels plus 179 hand labels and compared on the same 297 test points: accuracy 0.741, macro f1 0.696, worse than phase 1 mainly on sparse vegetation (f1 0.35). next steps:
+
+- more hand labels of sparse vegetation and bare ground in late summer, the two classes where phase 1 is least sure
+- use the red-edge bands (now pulled for every tile) for the sparse / bare boundary
+- train and test across the whole reservoir, not one test area
+- a vegetation type map (forest vs herbaceous) once there are labels to check it against
 
 ## running locally
 
 ```bash
 pip install -r requirements.txt
 earthengine authenticate
-python scripts/pull_reservoir_mask.py           # reservoir outline
-python scripts/pull_s2_composite.py --all       # 48 monthly composites, ~1.5 h
-python scripts/run_baseline.py                  # phase 1
-python scripts/train_cnn.py --dilations 1 1 1 1 1 --context -1 -2 --name fcn_rf11_m1_m2
-python scripts/predict_cnn.py                   # cnn maps for every month
-python scripts/compare_methods.py               # figures
-streamlit run apps/explorer_app.py              # explorer
-streamlit run apps/labeling_app.py              # labelling
-mlflow ui --backend-store-uri sqlite:///mlflow.db --port 5001
+cp .env.example .env                        # set GEE_PROJECT to your earth engine cloud project
+python scripts/pull_full_jrc.py             # reservoir outline, whole reservoir
+python scripts/build_full_reservoir.py      # regions and tiles
+python scripts/pull_all_areas.py            # 48 months x 15 tiles, ~20 h, safe to restart
+python scripts/run_baseline_all.py          # phase 1 on every tile
+python scripts/full_reservoir_outputs.py    # totals, water split, charts, maps, gif
+python scripts/prepush_check.py             # nothing big or secret tracked
 pytest
 ```
+
+`GEE_PROJECT` can also be set as an environment variable. if it isn't set anywhere, earth engine uses the project saved with `earthengine set_project`.
 
 ## structure
 
 ```
-src/
-  config.py             test area, grid, months
-  data/                 earth engine downloads, reservoir outline, sentinel-2 composites
-  baseline/             phase 1 thresholds
-  labeling/             point sampling and label storage
-  model/                cnn, features, weak and hand labels, metrics
-  stats.py              km² per class, region and month
-scripts/                everything you run (see above)
-apps/
-  labeling_app.py       hand labelling
-  explorer_app.py       month slider, phase 1 vs cnn maps
-labels/                 sampled points and hand labels
-explorer_data/          class maps and monthly satellite images for the online explorer
-tests/                  46 pytest tests, run by github actions on every push
-outputs/                figures, tables, training logs
-data/                   rasters and model weights (not in git)
+src/                config, earth engine downloads, regions and tiles, phase 1, cnn, stats
+scripts/            everything you run
+apps/               streamlit explorer and labelling apps
+labels/             sampled points and hand labels (test area)
+explorer_data/      slim map copies for the online explorer
+outputs/tables/     every number in this readme
+outputs/figures/    charts, map strips, gifs
+outputs/web/        class overlays for a web map (12 months)
+tests/              pytest, run by github actions on every push
+data/               rasters (not in git)
 ```
