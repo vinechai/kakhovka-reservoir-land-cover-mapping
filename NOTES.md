@@ -357,3 +357,15 @@ sources:
   value was created so the pull scripts keep working on this machine.
 - the id no longer appears anywhere in the working tree, but it stays in git history (commit
   08ca190), history not rewritten.
+
+## r3.2 pre-push checklist
+
+`python scripts/prepush_check.py` (read-only, ~30 s, exits 1 on a failure). run on 2026-11-02:
+
+1. nothing under `data/` tracked, no `.env` tracked: ok
+2. 287 tracked files, 120 MB. largest: the two velykyi_luh gifs (8.1 and 7.9 MB), then the full
+   reservoir gif (3.4 MB), app screenshots and figures (1.5-2.9 MB), web overlays (1.1-1.5 MB).
+   nothing over 20 MB: ok
+3. secrets in tracked files and all 20 commits: 0 new. 3 known: a made-up project id in
+   `tests/test_config.py` (and its commit), and the old earth engine project id in 08ca190
+4. one author (Vitlaii), no co-author lines: ok
