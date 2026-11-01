@@ -88,6 +88,7 @@ published areas (`outputs/tables/published_comparison.md`):
 
 a small cnn (5 conv layers, 110 m view, 3 months of input) was trained in the test area on confident phase 1 pixels plus 179 hand labels and compared on the same 297 test points: accuracy 0.741, macro f1 0.696, worse than phase 1 mainly on sparse vegetation (f1 0.35). next steps:
 
+- label the 150 validation points across the whole reservoir (`apps/validation_app.py`), so far only the test area has hand labels
 - more hand labels of sparse vegetation and bare ground in late summer, the two classes where phase 1 is least sure
 - use the red-edge bands (now pulled for every tile) for the sparse / bare boundary
 - train and test across the whole reservoir, not one test area
@@ -104,6 +105,9 @@ python scripts/build_full_reservoir.py      # regions and tiles
 python scripts/pull_all_areas.py            # 48 months x 15 tiles, ~20 h, safe to restart
 python scripts/run_baseline_all.py          # phase 1 on every tile
 python scripts/full_reservoir_outputs.py    # totals, water split, charts, maps, gif
+python scripts/sample_validation_points.py  # 150 blind validation points, august 2025
+streamlit run apps/validation_app.py        # label them (saved in data/labels/, not in git)
+python scripts/validation_accuracy.py       # accuracy and confusion matrix
 python scripts/prepush_check.py             # nothing big or secret tracked
 pytest
 ```
@@ -120,7 +124,7 @@ labels/             sampled points and hand labels (test area)
 explorer_data/      slim map copies for the online explorer
 outputs/tables/     every number in this readme
 outputs/figures/    charts, map strips, gifs
-outputs/web/        class overlays for a web map (12 months)
+outputs/web/        class overlays for a web map (12 months) and a draft story page
 tests/              pytest, run by github actions on every push
 data/               rasters (not in git)
 ```
