@@ -2,14 +2,30 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"
 
-# same cloud project as the building-damage work
-GEE_PROJECT = "buildings-damage"
+
+def _env(name: str) -> str | None:
+    """an environment variable, or the same line in .env at the repo root (not in git)."""
+    if os.environ.get(name):
+        return os.environ[name]
+    env = ROOT / ".env"
+    if env.exists():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            key, _, value = line.partition("=")
+            if key.strip() == name and value.strip():
+                return value.strip().strip("'\"")
+    return None
+
+
+# earth engine cloud project, from GEE_PROJECT (see .env.example). default None: earth engine
+# then uses the project saved with `earthengine set_project` for your login
+GEE_PROJECT = _env("GEE_PROJECT")
 
 # dnipro at ~34E sits in utm zone 36N
 CRS = "EPSG:32636"

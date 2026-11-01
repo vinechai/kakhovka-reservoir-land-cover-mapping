@@ -194,7 +194,7 @@ engine only for the dynamic world pull (task 4), one request at a time.
 - credential scan, working tree and all 13 commits (api keys, tokens, `AIza…`, `ghp_…`,
   private keys, service accounts, client secrets, passwords, `.env` files): nothing found.
   all 13 commits are by Vitlaii <nechaivi@gmail.com>.
-- one finding: the earth engine project id `buildings-damage` is hardcoded in
+- one finding: the earth engine project id was hardcoded in
   `src/config.py` (`GEE_PROJECT`) and has been in history since the first commit (08ca190),
   so it's already public on github. a project id is not a credential (earth engine still needs
   your own login), but if you'd rather not show it: read it from an env var with a
@@ -346,3 +346,14 @@ sources:
      on bare pixels in august to see who's right before quoting the bare area.
   2. the gee project id in `src/config.py` (see r2.1), if it matters to you.
   3. shallow and muddy water: phase 1 likely undercounts water by 30-50 km² against dw.
+
+# round 3 (2026-11-02)
+
+## r3.1 earth engine project id
+
+- `src/config.py` now reads `GEE_PROJECT` from the environment or from `.env` at the repo root
+  (`.env` is gitignored, `.env.example` documents it). default when unset: `None`, so earth
+  engine uses the project saved with `earthengine set_project`. a local `.env` with the old
+  value was created so the pull scripts keep working on this machine.
+- the id no longer appears anywhere in the working tree, but it stays in git history (commit
+  08ca190), history not rewritten.

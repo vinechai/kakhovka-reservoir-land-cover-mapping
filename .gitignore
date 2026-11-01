@@ -10,6 +10,7 @@ venv/
 *.egg-info/
 mlflow.db
 mlartifacts/
+.env
 
 # the explorer app's slim map copy is tracked (see scripts/export_explorer_data.py)
 !explorer_data/**/*.tif

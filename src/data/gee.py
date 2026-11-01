@@ -16,7 +16,7 @@ from rasterio.warp import transform_bounds
 from src.config import CRS, GEE_PROJECT, SCALE
 
 
-def init(project: str = GEE_PROJECT):
+def init(project: str | None = GEE_PROJECT):
     ee.Initialize(project=project)
 
 
