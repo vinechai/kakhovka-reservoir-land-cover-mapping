@@ -49,8 +49,19 @@ water remaining, split into the river reach right below the dniprohes dam (tiles
 | aug 2025 | 24 | 23 | 130 | 177 |
 | aug 2026 | 24 | 20 | 139 | 183 |
 
+what "water remaining" means depends on what you count. august 2026, km²:
+
+| | km² |
+|---|---|
+| main reservoir bed only (tiles 03-15) | 139 |
+| + dnipro below the dniprohes dam at zaporizhzhia (tiles 01-02, river even before 2023) | 24 |
+| = whole old bed (the water column in the first table) | 163 |
+| + separately dammed lakes and ponds (lyman, cooling pond, small ponds) | 20 |
+| = everything inside the old reservoir outline | 183 |
+
+so "main reservoir only" is 139 km² and "everything" is 183 km². the dniprohes dam is the one upstream at zaporizhzhia, not the destroyed kakhovka dam. the 139 still includes the restored dnipro channel through the main bed, there is no line in the data between river and leftover reservoir water there.
+
 - three summers after the collapse, 1,500 of 2,106 km² (71%) is dense vegetation
-- of the 183 km² of water in august 2026, 139 km² is on the drained bed. "rest of the bed" still includes the restored dnipro channel further downstream, there is no line in the data between river and leftover reservoir water there
 - the wide middle of the reservoir dried almost completely, the narrow parts at both ends keep more water (`outputs/tables/baseline_v2_tiles_august.csv`)
 - bilozerskyi lyman went from 14.2 to 10.6 km² of water (august 2023 to 2026) and the cooling pond from 8.7 to 6.4 km². the contact sheets show a real dry rim on both, but part of the cooling pond's loss is algae read as vegetation
 
