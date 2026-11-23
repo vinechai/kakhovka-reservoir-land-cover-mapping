@@ -73,6 +73,14 @@ so "main reservoir only" is 139 km² and "everything" is 183 km². the dniprohes
 
 hand labels (test area only, 297 points labelled on high-res imagery, never used to tune anything): phase 1 accuracy 0.758, macro f1 0.755. f1 per class: water 0.86, bare 0.75, sparse 0.53, dense 0.88 (`outputs/tables/evaluation_test.md`).
 
+hand labels across the whole reservoir (150 random points, stratified by map class, each judged on the esri photo and a sentinel-2 composite of the same month, july 2023 to september 2025, `outputs/tables/validation_matched.md`). only bed with a summer photo from after the collapse could be used, 1,330 of 2,106 km²:
+
+- overall accuracy on water / bare / vegetation 81.9% (area-weighted), 76.7% of points
+- vegetation: 85% of what the map calls vegetation is vegetation, and 94% of real vegetation is found
+- bare: 79% and 83%. 13 of 37 sparse vegetation points were bare on the photo
+- water: 82% of map water is water, but only 58% of real water is found. the missed water is green with algae or plants (ndvi around 0.4, so mapped as vegetation) or very shallow over mud
+- 39 of 150 labels were marked not confident, mostly dark liquid mud with ripples, which is hard to call water or bare even on the photo
+
 google dynamic world, august 2025, whole footprint. a second opinion from another model, not ground truth (`outputs/tables/dynamic_world_full_reservoir.md`):
 
 - 90.9% agreement on water / bare / vegetation (cohen's kappa 0.74)
@@ -99,7 +107,7 @@ published areas (`outputs/tables/published_comparison.md`):
 
 a small cnn (5 conv layers, 110 m view, 3 months of input) was trained in the test area on confident phase 1 pixels plus 179 hand labels and compared on the same 297 test points: accuracy 0.741, macro f1 0.696, worse than phase 1 mainly on sparse vegetation (f1 0.35). next steps:
 
-- label the 150 validation points across the whole reservoir (`apps/validation_app.py`), so far only the test area has hand labels
+- green, algae-filled water: real vegetation is bright in near-infrared (median 0.33 on the validation points), the missed water much darker (0.11), so a near-infrared check could separate them
 - more hand labels of sparse vegetation and bare ground in late summer, the two classes where phase 1 is least sure
 - use the red-edge bands (now pulled for every tile) for the sparse / bare boundary
 - train and test across the whole reservoir, not one test area
