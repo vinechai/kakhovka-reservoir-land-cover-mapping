@@ -66,6 +66,55 @@ def _current_metadata_url() -> str:
     return latest["metadataLayerUrl"]
 
 
+def _query_polygons(layer_url: str, box: tuple[float, float, float, float],
+                    depth: int = 0) -> list[dict]:
+    """every date polygon of one metadata layer touching box (lon/lat), as esri json features.
+    the server gives up on big boxes, so a failed box is split in four and tried again."""
+    q = (f"{layer_url}/query?geometry={','.join(map(str, box))}&geometryType=esriGeometryEnvelope"
+         f"&inSR=4326&spatialRel=esriSpatialRelIntersects&outFields=OBJECTID,SRC_DATE"
+         f"&returnGeometry=true&outSR=4326&f=json")
+    d = json.load(urllib.request.urlopen(q, timeout=180))
+    if "error" not in d and not d.get("exceededTransferLimit"):
+        return d.get("features", [])
+    if depth > 5:
+        raise RuntimeError(f"esri metadata query keeps failing for {box}")
+    x0, y0, x1, y1 = box
+    xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+    out = {}
+    for b in [(x0, y0, xm, ym), (xm, y0, x1, ym), (x0, ym, xm, y1), (xm, ym, x1, y1)]:
+        for f in _query_polygons(layer_url, b, depth + 1):
+            out[f["attributes"]["OBJECTID"]] = f
+    return list(out.values())
+
+
+def esri_date_polygons(box: tuple[float, float, float, float],
+                       layers: tuple[int, ...] = (4, 5)) -> list[dict]:
+    """geojson features (lon/lat) of the capture-date patches of esri world imagery in box,
+    properties layer and date (YYYYMMDD int). layer 4 is the sharpest one with photos here, 5
+    fills the gaps (5-11 are the same photos), the same order esri_capture_date looks in."""
+    url = _current_metadata_url()
+    feats = []
+    for layer in layers:
+        for f in _query_polygons(f"{url}/{layer}", box):
+            feats.append({"type": "Feature",
+                          "properties": {"layer": layer, "date": int(f["attributes"]["SRC_DATE"])},
+                          "geometry": {"type": "Polygon", "coordinates": f["geometry"]["rings"]}})
+    return feats
+
+
+def rasterize_dates(feats: list[dict], transform, shape: tuple[int, int], crs: str) -> np.ndarray:
+    """photo date (YYYYMMDD, 0 = none) per pixel of a grid. sharper layers are drawn last, so they
+    win where layers overlap, like on the map."""
+    from rasterio.features import rasterize
+    from rasterio.warp import transform_geom
+    order = sorted(feats, key=lambda f: -f["properties"]["layer"])
+    shapes = [(transform_geom("EPSG:4326", crs, f["geometry"]), f["properties"]["date"])
+              for f in order]
+    if not shapes:
+        return np.zeros(shape, dtype="int32")
+    return rasterize(shapes, out_shape=shape, transform=transform, fill=0, dtype="int32")
+
+
 @lru_cache(maxsize=4096)
 def esri_capture_date(lon: float, lat: float) -> str | None:
     """capture date (YYYY-MM-DD) of the sharpest esri world imagery at this point, or None.

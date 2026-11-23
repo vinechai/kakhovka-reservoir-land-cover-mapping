@@ -1,10 +1,14 @@
-# validation sample for the whole reservoir, august 2025: blind hand labels on random points,
-# stratified by the phase 1 class, and the estimators to turn them into accuracy and areas.
+# validation sample for the whole reservoir: blind hand labels on random points, stratified by
+# the phase 1 class, and the estimators to turn them into accuracy and areas. each point is
+# judged in the month its esri high-res photo was taken, so photo and sentinel-2 chip match
+# (only bed pixels with a summer photo from after the collapse are sampled).
 # files live in data/labels/ (not in git):
-#   validation_aug2025_points.csv   what the app shows: id, tile, pixel, coordinates
-#   validation_aug2025_strata.csv   phase 1 class per point, never read by the app
-#   validation_aug2025_sizes.json   phase 1 pixels per class on the bed (stratum weights)
-#   validation_aug2025_labels.csv   the hand labels
+#   validation_matched_points.csv   what the app shows: id, tile, pixel, coordinates, month
+#   validation_matched_strata.csv   phase 1 class per point, never read by the app
+#   validation_matched_sizes.json   phase 1 pixels per class on the sampled part of the bed
+#   validation_matched_labels.csv   the hand labels
+# validation_aug2025_* is the first try, every point in august 2025: esri's photo was from
+# another date at most points, often from before the collapse, so it was dropped.
 
 from __future__ import annotations
 
@@ -17,9 +21,8 @@ import pandas as pd
 
 from src.config import DATA_DIR
 
-MONTH = "2025-08"
 LABELS_DIR = DATA_DIR / "labels"
-NAME = "validation_aug2025"
+NAME = "validation_matched"
 
 CLASSES = {
     "water": "Water (a water surface is visible, even shallow over sand)",
@@ -34,8 +37,8 @@ Judge only what's inside the small square (10 m) on the high-res photo.
 - **Bare** if plants cover less than about a quarter of the square.
 - Otherwise pick the plant type that covers most of the square: **woody** (shrubs, trees,
   crowns that cast shadows) or **herbaceous** (grass, reeds, low plants).
-- Check the photo date: if it's from before mid-2024 or clearly doesn't match the Sentinel-2
-  chip of August 2025, trust the chip for water / bare / plants, or pick **can't tell**.
+- The Sentinel-2 chip is from the month the photo was taken. If they still clearly disagree
+  (clouds, a flood, a fire between the dates), pick **can't tell**.
 - The map class is hidden on purpose. Don't look it up.
 """
 # phase 1 classes in the class rasters (see index_classifier) and the strata they make

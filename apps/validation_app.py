@@ -1,6 +1,6 @@
-# blind validation labelling for the whole reservoir, august 2025: a sentinel-2 true colour chip
-# and the esri high-res photo for each point, never the phase 1 class. labels are saved to
-# data/labels/validation_aug2025_labels.csv (not in git).
+# blind validation labelling for the whole reservoir: for each point the esri high-res photo and a
+# sentinel-2 chip from the month that photo was taken, never the phase 1 class. labels are saved
+# to data/labels/validation_matched_labels.csv (not in git).
 #
 # needs: python scripts/sample_validation_points.py
 # run: streamlit run apps/validation_app.py
@@ -21,21 +21,15 @@ from streamlit_folium import st_folium
 
 from src.config import CRS, DATA_DIR, SCALE
 from src.labeling import validation as v
-from src.labeling.imagery import ESRI_TILES, chips, esri_capture_date
+from src.labeling.imagery import ESRI_TILES, chips
 
 st.set_page_config(page_title="Kakhovka validation", layout="wide")
 MARK = np.array([1.0, 0.85, 0.0])
 
 
 @st.cache_data
-def cached_chip(tile: str, row: int, col: int) -> np.ndarray:
-    true, _ = chips(DATA_DIR / tile / "s2_v2" / f"s2_{v.MONTH}.tif", row, col, half=32)
-    return true
-
-
-@st.cache_data
-def cached_date(lon: float, lat: float) -> str:
-    return esri_capture_date(lon, lat) or ""
+def cached_chips(tile: str, month: str, row: int, col: int):
+    return chips(DATA_DIR / tile / "s2_v2" / f"s2_{month}.tif", row, col, half=32)
 
 
 def enlarge_and_mark(img: np.ndarray, k: int = 5) -> np.ndarray:
@@ -64,7 +58,7 @@ labels = v.load_labels()
 done = set(labels.point_id)
 
 with st.sidebar:
-    st.header("Validation, August 2025")
+    st.header("Validation, whole reservoir")
     labeller = st.text_input("Your name", value=st.session_state.get("labeller", ""))
     st.session_state.labeller = labeller
     st.progress(len(done) / len(points), text=f"{len(done)} / {len(points)} labelled")
@@ -89,23 +83,16 @@ if nav[2].button("Next unlabelled"):
     if todo:
         st.session_state.idx = next((i for i in todo if i > pid), todo[0])
         st.rerun()
-photo_date = cached_date(float(p.lon), float(p.lat))
-nav[3].markdown(f"### Point {pid} · what was here in **August 2025**? · high-res photo from "
-                f"{photo_date or 'unknown date'}")
-
-# esri's photo is older than august 2025 at most points, and from before the collapse at ~1 in 4
-if photo_date and photo_date < "2023-06-06":
-    st.warning(f"The high-res photo is from {photo_date}, before the dam collapse: it shows the "
-               "lake, not August 2025. Use the Sentinel-2 chip, or pick can't tell.")
-elif photo_date and photo_date < "2024-07-01":
-    st.info(f"The high-res photo is from {photo_date}, the first year after the collapse. Plants "
-            "may have grown a lot since; check it against the Sentinel-2 chip.")
+photo_date, month = str(p.photo_date), str(p.month)
+nav[3].markdown(f"### Point {pid} · what is in the square on **{photo_date}**?")
 
 left, mid, right = st.columns([1, 1.5, 1])
 with left:
-    st.image(enlarge_and_mark(cached_chip(p.tile, int(p.row), int(p.col))),
-             caption="Sentinel-2 true colour, August 2025 (640 m across, yellow = the pixel)",
-             width="stretch")
+    true, false = cached_chips(p.tile, month, int(p.row), int(p.col))
+    st.image(enlarge_and_mark(true), width="stretch",
+             caption=f"Sentinel-2 true colour, {month} (640 m across, yellow = the pixel)")
+    st.image(enlarge_and_mark(false), width="stretch",
+             caption="Same, false colour: plants red, water dark, bare ground pale")
 
 with mid:
     m = folium.Map(location=[p.lat, p.lon], zoom_start=18, max_zoom=19, tiles=None)
@@ -116,7 +103,7 @@ with mid:
     folium.Polygon(pixel_square(p.x, p.y, SCALE * 1.5), color="#ffd900", weight=1,
                    dash_array="4", fill=False, tooltip="3 x 3 pixels").add_to(m)
     st_folium(m, height=520, use_container_width=True, returned_objects=[], key=f"map_{pid}")
-    st.caption("Esri World Imagery. Scroll out for context.")
+    st.caption(f"Esri World Imagery, photo from {photo_date}. Scroll out for context.")
 
 with right:
     with st.expander("How to label", expanded=True):

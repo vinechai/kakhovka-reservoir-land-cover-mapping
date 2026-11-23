@@ -369,3 +369,17 @@ sources:
 3. secrets in tracked files and all 20 commits: 0 new. 3 known: a made-up project id in
    `tests/test_config.py` (and its commit), and the old earth engine project id in 08ca190
 4. one author (Vitlaii), no co-author lines: ok
+
+## r4.1 validation sample, photo-matched
+
+the first sample (`validation_aug2025_*`, still in data/labels/) showed every point in august
+2025, but esri world imagery is a patchwork of photos from 2020 to 2026: at 41 of 150 points the
+photo was from before the collapse (full lake), so photo and sentinel-2 chip didn't match. the
+test-area labels worked because their sample took the sentinel-2 month from the photo date.
+
+new sample (`validation_matched_*`): esri's photo date patches (metadata layers 4 and 5, cached in
+`data/labels/esri_photo_dates.geojson`) are drawn onto every tile, and only bed pixels with a
+photo from july 2023 on, april to october, are sampled. that's 1,330 of 2,106 km². each point is
+stratified by and compared with the phase 1 class of its photo month. the dates match esri's
+per-point lookup at all 150 points. photo months: 2023 37 points, 2024 97, 2025 16. no corrected
+area estimates any more, the points are from different months.

@@ -1,7 +1,8 @@
-# accuracy of phase 1 (august 2025, whole reservoir bed) against the blind validation labels from
-# apps/validation_app.py. compares on water / bare / vegetation (herbaceous and woody vs sparse
-# and dense don't line up), weights by stratum so the numbers hold for the whole bed, and also
-# shows the full phase 1 x label table. writes outputs/tables/validation_aug2025.md.
+# accuracy of phase 1 on the whole reservoir bed against the blind validation labels from
+# apps/validation_app.py. each point is compared in the month of its high-res photo (july 2023 to
+# september 2025). compares on water / bare / vegetation (herbaceous and woody vs sparse and dense
+# don't line up), weights by stratum, and also shows the full phase 1 x label table.
+# writes outputs/tables/validation_matched.md.
 #
 # usage: python scripts/validation_accuracy.py
 
@@ -19,7 +20,7 @@ import pandas as pd
 from src.config import ROOT
 from src.labeling import validation as v
 
-OUT = ROOT / "outputs" / "tables" / "validation_aug2025.md"
+OUT = ROOT / "outputs" / "tables" / "validation_matched.md"
 
 
 def main():
@@ -44,18 +45,18 @@ def main():
         "user's accuracy (map says it, it is)": est["users"],
         "producer's accuracy (it is, map says it)": est["producers"],
     }).reindex(common).round(3)
-    phase1_km2 = {c: sum(sizes[s] for s in sizes if v.TO_COMMON_PHASE1[s] == c) / 1e4
-                  for c in common}
-    area = pd.DataFrame([{"class": c, "phase 1 map km²": round(phase1_km2[c], 1),
-                          "estimate km²": round(a[0], 1), "95% low": round(a[1], 1),
-                          "95% high": round(a[2], 1)}
-                         for c, a in est["area"].items() if c in common])
+    months = pd.read_csv(v.path("points"))[["point_id", "month"]].merge(used, on="point_id")
+    by_year = months.assign(year=months.month.str[:4]).groupby("year").apply(
+        lambda g: pd.Series({"points": len(g), "agree": round((g.phase1 == g.hand).mean(), 3)}),
+        include_groups=False)
 
-    lines = [f"# validation, august 2025, whole reservoir bed", "",
+    lines = ["# validation, whole reservoir bed", "",
              f"{len(labels)} of {n_points} points labelled, {len(used)} used "
-             f"({(df.label == 'unsure').sum()} can't tell). points were drawn at random within "
-             "each phase 1 class, so the estimates below are weighted by how much of the bed "
-             "each class covers (olofsson et al. 2014).", "",
+             f"({(df.label == 'unsure').sum()} can't tell). each point is compared in the month "
+             "its high-res photo was taken (july 2023 to september 2025, summer only), which "
+             f"covers {sum(sizes.values()) / 1e4:.0f} km² of the 2,106 km² bed. points were drawn "
+             "at random within each phase 1 class, so the estimates below are weighted by how "
+             "much of that area each class covers (olofsson et al. 2014).", "",
              f"- overall accuracy, water / bare / vegetation, area-weighted: "
              f"{100 * est['overall']:.1f}%",
              f"- same, unweighted (share of points): {100 * (used.phase1 == used.hand).mean():.1f}%",
@@ -65,8 +66,10 @@ def main():
              "## all phase 1 classes x all hand labels, points", "",
              "shows how much of sparse and dense is herbaceous vs woody.", "",
              full.to_markdown(), "",
-             "## bed area per class from the labels vs the map, km²", "",
-             area.to_markdown(index=False), ""]
+             "## points and unweighted agreement per photo year", "",
+             by_year.to_markdown(), "",
+             "no corrected area estimates: the points come from different months, so there is "
+             "no single date the areas would be for.", ""]
     if len(labels) < n_points:
         lines += [f"not all points are labelled yet ({len(labels)} of {n_points}): "
                   "classes with few points have wide intervals.", ""]

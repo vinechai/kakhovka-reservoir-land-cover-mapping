@@ -116,7 +116,7 @@ python scripts/build_full_reservoir.py      # regions and tiles
 python scripts/pull_all_areas.py            # 48 months x 15 tiles, ~20 h, safe to restart
 python scripts/run_baseline_all.py          # phase 1 on every tile
 python scripts/full_reservoir_outputs.py    # totals, water split, charts, maps, gif
-python scripts/sample_validation_points.py  # 150 blind validation points, august 2025
+python scripts/sample_validation_points.py  # 150 blind validation points, each in the month of its esri photo
 streamlit run apps/validation_app.py        # label them (saved in data/labels/, not in git)
 python scripts/validation_accuracy.py       # accuracy and confusion matrix
 python scripts/prepush_check.py             # nothing big or secret tracked

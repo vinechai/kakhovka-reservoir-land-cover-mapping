@@ -6,8 +6,11 @@ import numpy as np
 import pandas as pd
 import pytest
 
+import scripts.sample_validation_points as samp
 import scripts.validation_accuracy as acc
+from rasterio.transform import from_origin
 from src.labeling import validation as v
+from src.labeling.imagery import rasterize_dates
 
 
 def test_equal_allocation_adds_up():
@@ -64,7 +67,8 @@ def test_accuracy_report_end_to_end(tmp_path, monkeypatch):
     strata = ["water", "bare", "sparse_veg", "dense_veg"] * 3
     labels = ["water", "bare", "herbaceous", "woody", "water", "bare", "bare", "woody",
               "water", "unsure", "herbaceous", "herbaceous"]
-    pd.DataFrame({"point_id": range(12)}).to_csv(v.path("points"), index=False)
+    pd.DataFrame({"point_id": range(12), "month": ["2024-08"] * 12}).to_csv(v.path("points"),
+                                                                           index=False)
     pd.DataFrame({"point_id": range(12), "stratum": strata}).to_csv(v.path("strata"), index=False)
     v.write_sizes({"water": 100, "bare": 200, "sparse_veg": 300, "dense_veg": 400})
     for i, lab in enumerate(labels):
@@ -74,3 +78,23 @@ def test_accuracy_report_end_to_end(tmp_path, monkeypatch):
     assert "12 of 12 points labelled, 11 used (1 can't tell)" in report
     # 10 of 11 used points agree on water / bare / vegetation (the sparse one labelled bare)
     assert "unweighted (share of points): 90.9%" in report
+
+
+def test_only_summer_photos_after_the_collapse_are_used():
+    dates = np.array([20230627, 20230718, 20240310, 20240823, 20251003, 20221018, 0])
+    assert samp.eligible_month(dates).tolist() == ["", "2023-07", "", "2024-08", "2025-10", "",
+                                                   ""]
+
+
+def test_sharper_layer_wins_where_photos_overlap():
+    # 4 x 4 grid of 10 m pixels in utm 36n; layer 5 covers all of it, layer 4 the left half
+    transform = from_origin(500_000, 5_200_040, 10, 10)
+    from rasterio.warp import transform as wt
+    def square(x0, x1):
+        xs, ys = wt("EPSG:32636", "EPSG:4326", [x0, x1, x1, x0, x0],
+                    [5_200_000, 5_200_000, 5_200_040, 5_200_040, 5_200_000])
+        return {"type": "Polygon", "coordinates": [list(zip(xs, ys))]}
+    feats = [{"properties": {"layer": 4, "date": 20240823}, "geometry": square(500_000, 500_020)},
+             {"properties": {"layer": 5, "date": 20220407}, "geometry": square(500_000, 500_040)}]
+    out = rasterize_dates(feats, transform, (4, 4), "EPSG:32636")
+    assert (out[:, :2] == 20240823).all() and (out[:, 2:] == 20220407).all()
