@@ -1,7 +1,8 @@
 # second opinion on phase 1: google dynamic world (most common label of each pixel over the month)
 # vs our phase 1 classes for august 2025, over the whole jrc footprint of the reservoir. dynamic
 # world is another model, not ground truth: agreement says the two maps tell the same story,
-# not that either is right. writes outputs/tables/dynamic_world_full_reservoir.md.
+# not that either is right. writes outputs/tables/dynamic_world_full_reservoir_v3.md for the
+# current maps (baseline_v3), dynamic_world_full_reservoir.md for --method baseline_v2.
 #
 # needs: python scripts/pull_dynamic_world.py --area kakhovka_XX --months 2025-08 for each tile
 # usage: python scripts/compare_dw_full.py
@@ -41,13 +42,13 @@ def read(path: Path, box) -> np.ndarray:
         return src.read(1, window=from_bounds(*box, src.transform))
 
 
-def load(month: str) -> pd.DataFrame:
+def load(month: str, method: str = "baseline_v3") -> pd.DataFrame:
     """one row per footprint pixel: tile, region (1 = bed), our class, dw class."""
     parts = []
     for tile, box in TILE_UTM_BOXES.items():
         d = DATA_DIR / tile
         reg = read(d / "regions.tif", box)
-        ours = read(d / "baseline_v2" / f"class_{month}.tif", box)
+        ours = read(d / method / f"class_{month}.tif", box)
         dw = read(d / "dynamic_world" / f"dw_{month}.tif", box)
         assert reg.shape == ours.shape == dw.shape, tile
         inside = reg > 0
@@ -67,8 +68,9 @@ def kappa(cm: pd.DataFrame) -> float:
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--month", default="2025-08")
+    ap.add_argument("--method", default="baseline_v3")
     args = ap.parse_args()
-    px = load(args.month)
+    px = load(args.month, args.method)
     km2 = 1e-4  # one 10 m pixel
     n_all = len(px)
     seen = px.dropna(subset=["ours", "dw"])
@@ -127,7 +129,8 @@ def main():
                              "phase 1 bare km²": (g.o == "bare").sum() * km2}),
         include_groups=False)
     lines += ["## per tile", "", per_tile.round(1).to_markdown(), ""]
-    out = ROOT / "outputs" / "tables" / "dynamic_world_full_reservoir.md"
+    name = "dynamic_world_full_reservoir" + ("" if args.method == "baseline_v2" else "_v3")
+    out = ROOT / "outputs" / "tables" / f"{name}.md"
     out.write_text("\n".join(lines), encoding="utf-8")
     print("\n".join(lines))
 

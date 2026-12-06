@@ -35,21 +35,26 @@ PUBLISHED = [
 
 
 def main():
-    tot = pd.read_csv(TABLES / "baseline_v2_full_reservoir.csv", dtype={"month": str})
-    bed = tot[tot.region == "reservoir_bed"].set_index("month")
-    footprint = bed.area_km2.iloc[0]
+    beds = {}
+    for method in ("baseline_v2", "baseline_v3"):
+        tot = pd.read_csv(TABLES / f"{method}_full_reservoir.csv", dtype={"month": str})
+        beds[method] = tot[tot.region == "reservoir_bed"].set_index("month")
     rows = []
     for what, km2, src, ours_at in PUBLISHED:
-        if ours_at == "footprint":
-            ours, label = footprint, "bed footprint (jrc >= 50%)"
-        else:
-            ours, label = bed.loc[ours_at, "water_km2"], f"water on the bed, {ours_at} composite"
-        rows.append({"published": what, "km²": km2, "ours": label, "ours km²": round(ours, 1),
-                     "difference %": round(100 * (ours - km2) / km2, 1), "source": src})
+        row = {"published": what, "km²": km2}
+        for method, bed in beds.items():
+            ours = bed.area_km2.iloc[0] if ours_at == "footprint" else bed.loc[ours_at, "water_km2"]
+            tag = "old rules" if method == "baseline_v2" else "+ green-water rule"
+            row[f"ours, {tag}"] = round(ours, 1)
+            row[f"diff %, {tag}"] = round(100 * (ours - km2) / km2, 1)
+        row["ours"] = "bed footprint (jrc >= 50%)" if ours_at == "footprint" else             f"water on the bed, {ours_at} composite"
+        row["source"] = src
+        rows.append(row)
     lines = ["# published reservoir areas vs ours", "",
              "ours = phase 1 on monthly sentinel-2 composites, bed only (separately dammed lakes "
-             "left out). theirs = single dates or the design level, so a few % apart is expected.",
-             "", pd.DataFrame(rows).to_markdown(index=False), "", "sources:", ""]
+             "left out), before (old rules, baseline_v2) and after the green-water rule "
+             "(baseline_v3). theirs = single dates or the design level, so a few % apart is "
+             "expected.", "", pd.DataFrame(rows).to_markdown(index=False), "", "sources:", ""]
     lines += [f"- {k}: {v}" for k, v in SOURCES.items()]
     out = TABLES / "published_comparison.md"
     out.write_text("\n".join(lines), encoding="utf-8")

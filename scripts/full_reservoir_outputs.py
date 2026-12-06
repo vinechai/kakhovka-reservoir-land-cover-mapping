@@ -28,7 +28,7 @@ import scripts.plot_landcover as pl
 from src.config import ALL_MONTHS, COLLAPSE_DATE, DATA_DIR, ROOT, TILE_UTM_BOXES
 from src.stats import MAX_HIDDEN_FRACTION
 
-METHOD, S2 = "baseline_v2", "s2_v2"
+METHOD, S2 = "baseline_v3", "s2_v2"  # v3 = with the green-water rule, --method baseline_v2 for the old maps
 # tiles 01-02 hold the dnipro from the dniprohes dam down to where the reservoir widens (~47.64 n):
 # their "bed" is the river channel, so their water is river, not water left in the reservoir
 RIVER_TILES = ("kakhovka_01", "kakhovka_02")
@@ -294,7 +294,9 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--strip-months", nargs="+",
                     default=["2021-07", "2023-05", "2023-07", "2024-08", "2025-08", "2026-08"])
+    ap.add_argument("--method", default=METHOD)
     args = ap.parse_args()
+    globals()["METHOD"] = args.method
     pl.METHOD = METHOD
     df, tot = aggregate()
     split = water_split(df, tot)

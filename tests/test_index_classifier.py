@@ -117,3 +117,26 @@ def test_classify_keeps_the_image_shape():
     px = {b: np.full((3, 4), v[0, 0]) for b, v in pixel(green=0.06, nir=0.02, swir1=0.01).items()}
     out = classify(px, np.ones((3, 4), bool), "2024-07")
     assert out.shape == (3, 4) and out.dtype == np.uint8 and (out == WATER).all()
+
+
+@pytest.mark.parametrize("month, expected", [
+    ("2024-08", WATER),       # summer: green but dark in near-infrared = water with algae
+    ("2024-04", WATER),
+    ("2024-10", WATER),
+    ("2025-01", SPARSE_VEG),  # winter: rule off, low sun darkens dry ground too
+])
+def test_green_water_rule(month, expected):
+    # ndvi 0.38 and mndwi -0.27 (no water by mndwi), but near-infrared only 0.10
+    px = pixel(green=0.06, red=0.045, nir=0.10, swir1=0.105)
+    assert ndvi(px)[0, 0] > 0.3 and mndwi(px)[0, 0] < 0
+    assert classify(px, VALID, month)[0, 0] == expected
+
+
+def test_green_water_rule_leaves_bright_plants_and_burn_scars():
+    # real vegetation is bright in near-infrared
+    plants = pixel(green=0.07, red=0.04, nir=0.30, swir1=0.18)
+    assert classify(plants, VALID, "2024-08")[0, 0] == DENSE_VEG
+    # a dark burn scar: low near-infrared but swir far above green (mndwi -0.6)
+    scar = pixel(green=0.04, red=0.05, nir=0.08, swir1=0.16)
+    assert mndwi(scar)[0, 0] < -0.45
+    assert classify(scar, VALID, "2024-08")[0, 0] == BARE

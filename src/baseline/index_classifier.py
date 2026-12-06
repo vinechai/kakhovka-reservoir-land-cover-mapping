@@ -2,6 +2,10 @@
 # water = mndwi > 0, dense = ndvi >= 0.5, sparse = ndvi 0.3-0.5, bare = the rest.
 # bright and wet pixels are snow/ice in nov-mar, bare otherwise (pale wet shorelines).
 # mndwi instead of ndwi because algae-rich water reflects nir and fools ndwi.
+# green-water rule: pixels mndwi misses but that are dark in near-infrared are water too (green
+# algae or plants on water, very shallow water), april to october only (tuned on summer labels;
+# low winter sun darkens dry ground too). tuned in scripts/tune_green_water.py; set
+# GREEN_WATER_NIR = 0 for the original rules.
 
 from __future__ import annotations
 
@@ -17,6 +21,8 @@ VEG_NDVI = 0.3
 DENSE_NDVI = 0.5
 SNOW_NIR = 0.11
 SNOW_GREEN = 0.10
+GREEN_WATER_NIR = 0.12  # water if B8 below this ...
+GREEN_WATER_MNDWI = -0.45  # ... and mndwi above this
 WINTER_MONTHS = {11, 12, 1, 2, 3}  # months where snow/ice is possible on the lower dnipro
 
 # codes as stored in the class rasters (4 stays snow/ice so older outputs keep their meaning)
@@ -53,14 +59,16 @@ def ndvi(bands) -> np.ndarray:
 def classify(bands: dict[str, np.ndarray], valid: np.ndarray, month: str) -> np.ndarray:
     w, v = mndwi(bands), ndvi(bands)
     wet = w > WATER_MNDWI
+    winter = int(month[5:7]) in WINTER_MONTHS
+    green_water = ~wet & (bands["B8"] < GREEN_WATER_NIR) & (w > GREEN_WATER_MNDWI) & (not winter)
     bright_wet = wet & (bands["B8"] > SNOW_NIR) & (bands["B3"] > SNOW_GREEN)
 
     out = np.full(valid.shape, BARE, dtype="uint8")
     out[v >= VEG_NDVI] = SPARSE_VEG
     out[v >= DENSE_NDVI] = DENSE_VEG
-    out[wet] = WATER
+    out[wet | green_water] = WATER
     # bright + "wet" is snow/ice in winter. in summer the same signature shows up on pale wet
     # shorelines (the drying rim of bilozerskyi lyman, wet sand bars), so there it's sediment.
-    out[bright_wet] = SNOW_ICE if int(month[5:7]) in WINTER_MONTHS else BARE
+    out[bright_wet] = SNOW_ICE if winter else BARE
     out[~valid] = NODATA
     return out

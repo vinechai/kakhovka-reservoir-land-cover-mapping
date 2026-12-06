@@ -39,8 +39,9 @@ FIG_DIR = ROOT / "outputs" / "figures"
 
 # which class maps to draw: data/<area>/<METHOD>/ and outputs/tables/<METHOD>_<area>.csv
 METHOD = "baseline"
-METHOD_TITLE = {"baseline": "index baseline", "cnn": "CNN", "baseline_v2": "index baseline"}
-METHOD_S2 = {"baseline": "s2", "cnn": "s2", "baseline_v2": "s2_v2"}  # composites behind each
+METHOD_TITLE = {"baseline": "index baseline", "cnn": "CNN", "baseline_v2": "index baseline",
+                "baseline_v3": "index baseline + green-water rule"}
+METHOD_S2 = {"baseline": "s2", "cnn": "s2", "baseline_v2": "s2_v2", "baseline_v3": "s2_v2"}  # composites behind each
 
 
 def _style(ax):
