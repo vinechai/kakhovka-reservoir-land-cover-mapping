@@ -68,7 +68,7 @@ def test_web_stitch_puts_tiles_in_place(tmp_path, monkeypatch):
         cls = np.full((40, (x1 - x0) // 10 + 20), value, dtype="uint8")
         reg = np.ones_like(cls)
         reg[15, 10 + 3] = 0  # one pixel outside the footprint, 15 rows down, 3 cols in
-        _write(tmp_path / name / "baseline_v2" / "class_2025-08.tif", cls, x0 - 100, y1 + 50)
+        _write(tmp_path / name / web.METHOD / "class_2025-08.tif", cls, x0 - 100, y1 + 50)
         _write(tmp_path / name / "regions.tif", reg, x0 - 100, y1 + 50)
 
     out = web.stitch("2025-08")
